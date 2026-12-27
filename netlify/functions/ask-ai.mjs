@@ -175,7 +175,8 @@ export function createHandler({
         return fail(409, "Add your Gemini API key in Ganvo to ask a question.", "missing_key");
       const key = open(record.data(), uid, env);
       const owner = db.collection("users").doc(uid);
-      const [products, days] = await Promise.all([
+      const [profile, products, days] = await Promise.all([
+        owner.collection("meta").doc("profile").get(),
         owner.collection("products").limit(200).get(),
         owner.collection("salesDays").orderBy(FieldPath.documentId(), "desc").limit(90).get(),
       ]);
@@ -183,6 +184,7 @@ export function createHandler({
         question,
         key,
         products: products.docs,
+        lowStockLimit: profile.data()?.lowStockLimit,
         days: days.docs,
         fetchImpl,
         sleep,

@@ -1,0 +1,820 @@
+const pages = ["dashboard", "products", "sales", "inventory", "assistant", "customers", "reports", "settings"];
+let activePage = "dashboard";
+let activeSaleProductId = null;
+let activeRestockProductId = null;
+let activeDeleteProductId = null;
+let charts = {};
+
+function updateIstBadge() {
+  const el = document.getElementById("istDateBadge");
+  if (!el) return;
+  const now = new Date();
+  const formatted = now.toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+  el.textContent = `${formatted} • IST`;
+}
+updateIstBadge();
+
+function showToast(msg, type = "success") {
+  const box = document.getElementById("toastBox");
+  const id = "toast-" + Date.now();
+  const styleClass = type === "error" ? "bg-crimson-ink text-white" : "bg-ink text-white border border-white/10";
+  const iconSvg =
+    type === "error"
+      ? '<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
+      : '<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>';
+
+  box.insertAdjacentHTML(
+    "beforeend",
+    `
+    <div id="${id}" class="pointer-events-auto px-3.5 py-2 rounded-lg shadow-sheet text-xs font-medium flex items-center gap-2 ${styleClass}">
+      ${iconSvg}
+      <span>${escapeHtml(msg)}</span>
+    </div>
+  `,
+  );
+  setTimeout(() => document.getElementById(id)?.remove(), 3000);
+}
+
+function showPage(id) {
+  if (!pages.includes(id)) return;
+  activePage = id;
+  window.onNavigate?.(id);
+  window.scrollTo(0, 0);
+  pages.forEach((p) => {
+    const el = document.getElementById(p);
+    if (el) el.classList.toggle("hidden", p !== id);
+  });
+
+  document.querySelectorAll(".nav-item").forEach((btn) => {
+    const isMatch = btn.getAttribute("data-nav") === id;
+    btn.className = isMatch
+      ? "nav-item w-full flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-semibold bg-terracotta-tint text-terracotta border border-terracotta-border transition-colors"
+      : "nav-item w-full flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium text-ink-secondary hover:bg-paper hover:text-ink border border-transparent transition-colors";
+  });
+
+  document.querySelectorAll(".mnav-item").forEach((btn) => {
+    const isMatch = btn.getAttribute("data-mnav") === id;
+    btn.className = isMatch
+      ? "mnav-item flex flex-col items-center gap-0.5 py-1 px-2 rounded text-terracotta text-[10px] font-semibold"
+      : "mnav-item flex flex-col items-center gap-0.5 py-1 px-2 rounded text-ink-secondary text-[10px] font-medium";
+  });
+
+  setTimeout(renderCharts, 30);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(
+    /[&<>"']/g,
+    (m) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;",
+      })[m],
+  );
+}
+
+// Category-coded two-letter ledger monogram badge (zero emojis)
+function productMonogram(p) {
+  const words = String(p.name || "IT")
+    .trim()
+    .split(/\s+/);
+  const code =
+    words.length > 1
+      ? (words[0][0] + words[1][0]).toUpperCase()
+      : String(p.name || "IT")
+          .slice(0, 2)
+          .toUpperCase();
+
+  const catStyles = {
+    Grocery: "bg-terracotta-tint border-terracotta-border text-terracotta",
+    Dairy: "bg-ochre-tint border-ochre-border text-ochre-ink",
+    Snacks: "bg-[#FFF2E3] border-[#EFCFB5] text-ink",
+    Beverages: "bg-emerald-tint border-emerald-border text-emerald-ink",
+    Food: "bg-ochre-tint border-ochre-border text-ochre-ink",
+    "Personal Care": "bg-paper border-rule text-ink-secondary",
+  };
+  const cls = Object.hasOwn(catStyles, p.category)
+    ? catStyles[p.category]
+    : "bg-paper border-rule text-ink-secondary";
+  return `<span class="w-7 h-7 rounded-md border ${cls} font-mono text-[10px] font-semibold inline-flex items-center justify-center shrink-0 tracking-tight">${escapeHtml(code)}</span>`;
+}
+
+function products() {
+  return window.__getProducts ? window.__getProducts() : [];
+}
+function salesDaysObj() {
+  return window.__getSalesDays ? window.__getSalesDays() : {};
+}
+function isLoading() {
+  return window.__isLoading ? window.__isLoading() : true;
+}
+function totalRevenue() {
+  return Object.values(salesDaysObj()).reduce((s, d) => s + (d.amount || 0), 0);
+}
+function totalUnits() {
+  return Object.values(salesDaysObj()).reduce((s, d) => s + (d.units || 0), 0);
+}
+function stockUnits() {
+  return products().reduce((s, p) => s + (+p.stock || 0), 0);
+}
+function lowStock() {
+  return products().filter((p) => (+p.stock || 0) < (window.__gvLimit || 8));
+}
+function topProducts() {
+  return [...products()].sort((a, b) => (b.unitsSold || 0) - (a.unitsSold || 0)).slice(0, 5);
+}
+function slowProducts() {
+  return products().filter((p) => (p.unitsSold || 0) < (p.stock || 0) * 0.5);
+}
+function dayKeys() {
+  return Object.keys(salesDaysObj()).sort();
+}
+
+const SVG_ICONS = {
+  rupee:
+    '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path d="M6 3h12"/><path d="M6 8h12"/><path d="m6 13 8.5 8"/><path d="M6 13h3"/><path d="M9 13c6.667 0 6.667-10 0-10"/></svg>',
+  box: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>',
+  layers:
+    '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+  alert:
+    '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  trendUp:
+    '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>',
+  trendDown:
+    '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>',
+  avg: '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+};
+
+function statCard(label, svgIcon, val, subHtml, tone = "neutral") {
+  const toneMap = {
+    terracotta: "bg-terracotta-tint text-terracotta border-terracotta-border",
+    emerald: "bg-emerald-tint text-emerald-ink border-emerald-border",
+    ochre: "bg-ochre-tint text-ochre-ink border-ochre-border",
+    neutral: "bg-paper text-ink-secondary border-rule",
+  };
+  return `
+    <div class="bg-surface border border-rule rounded-xl p-5 shadow-hairline">
+      <div class="flex items-center justify-between">
+        <span class="font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-secondary">${label}</span>
+        <div class="w-7 h-7 rounded-md border ${toneMap[tone] || toneMap.neutral} flex items-center justify-center">
+          ${svgIcon}
+        </div>
+      </div>
+      <div class="font-mono font-semibold text-2xl text-ink tabular mt-3 tracking-tight">${val}</div>
+      <div class="text-[11px] text-ink-muted mt-1.5 min-h-[16px]">${subHtml || ""}</div>
+    </div>
+  `;
+}
+
+function skeletonCard() {
+  return `
+    <div class="bg-surface border border-rule rounded-xl p-5 shadow-hairline">
+      <div class="skel h-3 w-1/2"></div>
+      <div class="skel h-7 w-2/3 my-3.5"></div>
+      <div class="skel h-3 w-1/3"></div>
+    </div>
+  `;
+}
+
+function skeletonRows(cols, count = 3) {
+  return Array.from(
+    { length: count },
+    () =>
+      `<tr>${Array.from({ length: cols }, () => `<td class="py-3.5 px-5"><div class="skel h-3.5 w-4/5"></div></td>`).join("")}</tr>`,
+  ).join("");
+}
+
+window.renderAll = function renderAll() {
+  const loading = isLoading();
+  const rev = totalRevenue(),
+    units = totalUnits(),
+    stock = stockUnits(),
+    low = lowStock(),
+    ps = products();
+
+  const limit = window.__gvLimit || 8;
+  document.getElementById("limitLabel").textContent = limit;
+  const navBadge = document.getElementById("navLowBadge");
+  if (navBadge) {
+    if (!loading && low.length > 0) {
+      navBadge.textContent = low.length;
+      navBadge.classList.remove("hidden");
+    } else {
+      navBadge.classList.add("hidden");
+    }
+  }
+
+  if (loading) {
+    Object.values(charts).forEach((chart) => chart.destroy());
+    charts = {};
+    document.getElementById("todayInsight").textContent = "Loading your register…";
+    document.getElementById("dashStats").innerHTML = skeletonCard().repeat(4);
+    document.getElementById("salesStats").innerHTML = skeletonCard().repeat(4);
+    document.getElementById("invStats").innerHTML = skeletonCard().repeat(4);
+    document.getElementById("topList").innerHTML = `<div class="skel h-9 w-full"></div>`.repeat(4);
+    document.getElementById("alertsBox").innerHTML = `<div class="skel h-11 w-full"></div>`.repeat(3);
+    document.getElementById("recentSalesBody").innerHTML = skeletonRows(3, 3);
+    document.querySelector("#productTable tbody").innerHTML = skeletonRows(7, 4);
+    document.getElementById("invBody").innerHTML = skeletonRows(6, 4);
+    return;
+  }
+
+  // 1. KPI Ledger Cards
+  document.getElementById("dashStats").innerHTML =
+    statCard(
+      "Total Galla",
+      SVG_ICONS.rupee,
+      "₹" + rev.toLocaleString("en-IN"),
+      '<span class="text-emerald-ink font-medium">Recorded counter sales</span>',
+      "terracotta",
+    ) +
+    statCard(
+      "Catalog SKUs",
+      SVG_ICONS.box,
+      ps.length,
+      `${ps.filter((p) => (p.unitsSold || 0) > 60).length} fast-moving items`,
+      "neutral",
+    ) +
+    statCard(
+      "Units on Shelf",
+      SVG_ICONS.layers,
+      stock.toLocaleString("en-IN"),
+      "Physical inventory count",
+      "emerald",
+    ) +
+    statCard(
+      "Restock Queue",
+      SVG_ICONS.alert,
+      low.length,
+      low.length
+        ? `<span class="text-ochre-ink font-medium">${low.length} SKU(s) below ${limit} units</span>`
+        : '<span class="text-emerald-ink font-medium">Stock levels optimal</span>',
+      low.length ? "ochre" : "emerald",
+    );
+
+  document.getElementById("salesStats").innerHTML =
+    statCard(
+      "Total Revenue",
+      SVG_ICONS.rupee,
+      "₹" + rev.toLocaleString("en-IN"),
+      "Cumulative counter bikri",
+      "terracotta",
+    ) +
+    statCard("Units Billed", SVG_ICONS.trendUp, units.toLocaleString("en-IN"), "Total items sold", "emerald") +
+    statCard(
+      "Avg Daily Galla",
+      SVG_ICONS.avg,
+      rev ? "₹" + Math.round(rev / Math.max(1, dayKeys().length)).toLocaleString("en-IN") : "₹0",
+      `Across ${dayKeys().length} active day(s)`,
+      "ochre",
+    ) +
+    statCard("Active SKUs", SVG_ICONS.box, ps.length, "In catalog", "neutral");
+
+  document.getElementById("invStats").innerHTML =
+    statCard("Total Stock", SVG_ICONS.layers, stock.toLocaleString("en-IN"), "Units available", "neutral") +
+    statCard(
+      "Low Stock (&lt; " + limit + ")",
+      SVG_ICONS.alert,
+      low.length,
+      "Immediate reorder",
+      low.length ? "ochre" : "emerald",
+    ) +
+    statCard(
+      "Fast Moving",
+      SVG_ICONS.trendUp,
+      ps.filter((p) => (p.unitsSold || 0) > 60).length,
+      "> 60 units sold",
+      "emerald",
+    ) +
+    statCard("Slow Moving", SVG_ICONS.trendDown, slowProducts().length, "Hold distributor order", "neutral");
+
+  // 2. Top Moving SKUs
+  const maxSold = Math.max(1, ...ps.map((x) => x.unitsSold || 0));
+  document.getElementById("topList").innerHTML =
+    topProducts()
+      .map((p) => {
+        const pct = Math.round((100 * (p.unitsSold || 0)) / maxSold);
+        return `
+      <div data-product-name="${escapeHtml(p.name.toLowerCase())}" class="flex items-center gap-3">
+        ${productMonogram(p)}
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-medium text-ink truncate">${escapeHtml(p.name)}</span>
+            <span class="font-mono font-semibold text-ink tabular ml-2">${p.unitsSold || 0}</span>
+          </div>
+          <div class="w-full h-1.5 bg-paper border border-rule-subtle rounded-full overflow-hidden mt-1.5">
+            <div class="h-full bg-terracotta rounded-full" style="width:${pct}%"></div>
+          </div>
+        </div>
+      </div>
+    `;
+      })
+      .join("") ||
+    '<p class="text-xs text-ink-muted py-4">No SKUs recorded yet. Add items from Products &amp; Billing.</p>';
+
+  // 3. Low Stock Attention Panel
+  document.getElementById("alertsBox").innerHTML =
+    low
+      .map(
+        (p) => `
+    <div data-product-name="${escapeHtml(p.name.toLowerCase())}" class="p-3 rounded-lg bg-ochre-tint border border-ochre-border flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        ${productMonogram(p)}
+        <div class="min-w-0">
+          <div class="text-xs font-semibold text-ink truncate">${escapeHtml(p.name)}</div>
+          <div class="font-mono text-[11px] text-ochre-ink tabular">${p.stock} units remaining</div>
+        </div>
+      </div>
+    </div>
+  `,
+      )
+      .join("") ||
+    `
+    <div class="p-3.5 rounded-lg bg-emerald-tint border border-emerald-border text-xs text-emerald-ink font-medium">
+      All catalog SKUs are adequately stocked.
+    </div>
+  `;
+
+  // 4. Recent Daily Galla Table
+  const recentKeys = dayKeys();
+  document.getElementById("recentSalesBody").innerHTML = recentKeys.length
+    ? recentKeys
+        .slice(-4)
+        .reverse()
+        .map((k) => {
+          const d = salesDaysObj()[k] || { date: k, amount: 0, units: 0 };
+          return `
+          <tr class="hover:bg-paper/70 transition-colors">
+            <td class="py-2.5 px-5 font-mono text-xs text-ink font-medium tabular">${escapeHtml(d.date || k)}</td>
+            <td class="py-2.5 px-5 font-mono text-xs text-ink-secondary tabular">${d.units || 0}</td>
+            <td class="py-2.5 px-5 font-mono text-xs font-semibold text-emerald-ink text-right tabular">₹${(d.amount || 0).toLocaleString("en-IN")}</td>
+          </tr>
+        `;
+        })
+        .join("")
+    : `<tr><td colspan="3" class="py-6 px-5 text-center text-xs text-ink-muted">No counter sales recorded yet.</td></tr>`;
+
+  // 5. Products & Billing Table
+  const tbody = document.querySelector("#productTable tbody");
+  tbody.innerHTML = ps.length
+    ? ps
+        .map((p) => {
+          let badge =
+            '<span class="px-2 py-0.5 rounded bg-emerald-tint border border-emerald-border font-mono text-[10px] font-semibold text-emerald-ink">Fast Moving</span>';
+          if ((p.stock || 0) < limit) {
+            badge =
+              '<span class="px-2 py-0.5 rounded bg-crimson-tint border border-crimson-border font-mono text-[10px] font-semibold text-crimson-ink">Low Stock</span>';
+          } else if ((p.unitsSold || 0) < (p.stock || 0) * 0.5) {
+            badge =
+              '<span class="px-2 py-0.5 rounded bg-ochre-tint border border-ochre-border font-mono text-[10px] font-semibold text-ochre-ink">Slow Moving</span>';
+          }
+          return `
+      <tr data-product-name="${escapeHtml(p.name.toLowerCase())}" class="hover:bg-paper/80 transition-colors">
+        <td class="py-3 px-5 font-medium text-ink">
+          <div class="flex items-center gap-2.5">
+            ${productMonogram(p)}
+            <span>${escapeHtml(p.name)}</span>
+          </div>
+        </td>
+        <td class="py-3 px-4 text-xs text-ink-secondary">${escapeHtml(p.category)}</td>
+        <td class="py-3 px-4 font-mono text-xs font-medium text-ink text-right tabular">₹${(p.price || 0).toLocaleString("en-IN")}</td>
+        <td class="py-3 px-4 font-mono text-xs font-semibold text-right ${(p.stock || 0) < limit ? "text-crimson-ink" : "text-ink"} tabular">${p.stock}</td>
+        <td class="py-3 px-4 font-mono text-xs text-ink-secondary text-right tabular">${p.unitsSold || 0}</td>
+        <td class="py-3 px-4">${badge}</td>
+        <td class="py-3 px-5 text-right whitespace-nowrap space-x-1.5">
+          <button onclick="recordSale(this.dataset.id)" data-id="${escapeHtml(p.id)}"
+            class="px-2.5 py-1 rounded-md bg-terracotta hover:bg-terracotta-hover text-white font-mono text-[11px] font-semibold transition-colors">
+            + Sell
+          </button>
+          <button onclick="openRestockModal(this.dataset.id)" data-id="${escapeHtml(p.id)}"
+            class="px-2.5 py-1 rounded-md bg-surface hover:bg-paper border border-rule font-mono text-[11px] font-semibold text-ink transition-colors">
+            + Stock
+          </button>
+          <button onclick="openDeleteModal(this.dataset.id)" aria-label="Remove SKU" data-id="${escapeHtml(p.id)}" title="Remove SKU"
+            class="p-1 rounded-md hover:bg-crimson-tint text-ink-muted hover:text-crimson-ink transition-colors inline-flex items-center justify-center align-middle">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </td>
+      </tr>
+    `;
+        })
+        .join("")
+    : `<tr><td colspan="7" class="py-10 text-center text-xs text-ink-muted">No products in catalog. Click <strong>+ Add New Product</strong> to start.</td></tr>`;
+
+  // 6. Stock & Restock Table
+  document.getElementById("invBody").innerHTML = ps.length
+    ? ps
+        .map((p) => {
+          const demand =
+            (p.unitsSold || 0) > 60
+              ? '<span class="px-2 py-0.5 rounded bg-emerald-tint border border-emerald-border font-mono text-[10px] font-semibold text-emerald-ink">High</span>'
+              : '<span class="px-2 py-0.5 rounded bg-paper border border-rule font-mono text-[10px] font-semibold text-ink-secondary">Moderate</span>';
+          let rec =
+            '<span class="px-2 py-0.5 rounded bg-paper border border-rule font-mono text-[10px] font-semibold text-ink-secondary">Balanced</span>';
+          if ((p.stock || 0) < limit) {
+            rec =
+              '<span class="px-2 py-0.5 rounded bg-crimson-tint border border-crimson-border font-mono text-[10px] font-semibold text-crimson-ink">Reorder Now</span>';
+          } else if ((p.unitsSold || 0) < (p.stock || 0) * 0.4) {
+            rec =
+              '<span class="px-2 py-0.5 rounded bg-ochre-tint border border-ochre-border font-mono text-[10px] font-semibold text-ochre-ink">Hold Order</span>';
+          }
+          return `
+      <tr data-product-name="${escapeHtml(p.name.toLowerCase())}" class="hover:bg-paper/80 transition-colors">
+        <td class="py-3 px-5 font-medium text-ink">
+          <div class="flex items-center gap-2.5">
+            ${productMonogram(p)}
+            <span>${escapeHtml(p.name)}</span>
+          </div>
+        </td>
+        <td class="py-3 px-4 font-mono text-xs font-semibold text-right tabular">${p.stock}</td>
+        <td class="py-3 px-4 font-mono text-xs text-ink-secondary text-right tabular">${p.unitsSold || 0}</td>
+        <td class="py-3 px-4">${demand}</td>
+        <td class="py-3 px-4">${rec}</td>
+        <td class="py-3 px-5 text-right whitespace-nowrap space-x-1.5">
+          <button onclick="openRestockModal(this.dataset.id)" data-id="${escapeHtml(p.id)}" class="px-2.5 py-1 rounded-md bg-emerald-tint hover:bg-emerald-100 border border-emerald-border font-mono text-[11px] font-semibold text-emerald-ink transition-colors">+ Add Stock</button>
+          <button onclick="openDeleteModal(this.dataset.id)" aria-label="Remove SKU" data-id="${escapeHtml(p.id)}" class="p-1 rounded-md hover:bg-crimson-tint text-ink-muted hover:text-crimson-ink transition-colors inline-flex items-center justify-center align-middle">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </td>
+      </tr>
+    `;
+        })
+        .join("")
+    : `<tr><td colspan="6" class="py-10 text-center text-xs text-ink-muted">No inventory items recorded.</td></tr>`;
+
+  // 7. Sahayak Ledger Note
+  const li = low[0];
+  document.getElementById("todayInsight").innerHTML = li
+    ? `<h4 class="font-mono text-[10px] font-semibold uppercase tracking-wider text-ochre-ink">Priority Restock</h4>
+       <p class="text-xs text-ink mt-1.5 leading-relaxed"><strong>${escapeHtml(li.name)}</strong> is down to <span class="font-mono font-semibold tabular">${li.stock}</span> units. Add to distributor order list.</p>`
+    : ps.length
+      ? `<h4 class="font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-ink">Register Healthy</h4>
+         <p class="text-xs text-ink-secondary mt-1.5 leading-relaxed">All catalog SKUs have sufficient shelf stock. Continue logging daily counter bikri.</p>`
+      : `<h4 class="font-mono text-[10px] font-semibold uppercase tracking-wider text-terracotta">Shubh Aarambh</h4>
+         <p class="text-xs text-ink-secondary mt-1.5 leading-relaxed">Add your first SKU to begin tracking counter sales and stock movement.</p>`;
+
+  if (activeSaleProductId) updateSaleModalCalc();
+  filterTable(true);
+  renderCharts();
+};
+
+function renderCharts() {
+  if (isLoading() || typeof Chart === "undefined") return;
+  const labels = dayKeys().slice(-7);
+  const amounts = labels.map((k) => (salesDaysObj()[k] && salesDaysObj()[k].amount) || 0);
+
+  const sc = document.getElementById("salesChart");
+  const rc = document.getElementById("revenueChart");
+
+  if (sc && activePage === "dashboard") {
+    if (charts.sales) charts.sales.destroy();
+    charts.sales = new Chart(sc, {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          {
+            label: "Daily Bikri (₹)",
+            data: amounts,
+            borderWidth: 2,
+            tension: 0.3,
+            fill: true,
+            backgroundColor: "rgba(194, 65, 12, 0.07)",
+            borderColor: "#C2410C",
+            pointRadius: 3.5,
+            pointHoverRadius: 5,
+            pointBackgroundColor: "#C2410C",
+            pointBorderColor: "#FFFFFF",
+            pointBorderWidth: 1.5,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: "#431407",
+            titleFont: { family: "JetBrains Mono", size: 11 },
+            bodyFont: { family: "JetBrains Mono", size: 12 },
+            padding: 10,
+            callbacks: { label: (ctx) => " ₹" + Number(ctx.raw).toLocaleString("en-IN") },
+          },
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { color: "#7C4A37", font: { family: "JetBrains Mono", size: 10 } },
+          },
+          y: {
+            grid: { color: "#FBEBDD" },
+            ticks: {
+              color: "#7C4A37",
+              font: { family: "JetBrains Mono", size: 10 },
+              callback: (v) => "₹" + (v >= 1000 ? v / 1000 + "k" : v),
+            },
+          },
+        },
+      },
+    });
+  }
+
+  if (rc && activePage === "sales") {
+    if (charts.rev) charts.rev.destroy();
+    charts.rev = new Chart(rc, {
+      type: "bar",
+      data: {
+        labels,
+        datasets: [
+          {
+            label: "Revenue (₹)",
+            data: amounts,
+            backgroundColor: "#C2410C",
+            hoverBackgroundColor: "#9A3412",
+            borderRadius: 5,
+            barPercentage: 0.48,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: "#431407",
+            titleFont: { family: "JetBrains Mono", size: 11 },
+            bodyFont: { family: "JetBrains Mono", size: 12 },
+            padding: 10,
+            callbacks: { label: (ctx) => " ₹" + Number(ctx.raw).toLocaleString("en-IN") },
+          },
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { color: "#7C4A37", font: { family: "JetBrains Mono", size: 10 } },
+          },
+          y: {
+            grid: { color: "#FBEBDD" },
+            ticks: {
+              color: "#7C4A37",
+              font: { family: "JetBrains Mono", size: 10 },
+              callback: (v) => "₹" + (v >= 1000 ? v / 1000 + "k" : v),
+            },
+          },
+        },
+      },
+    });
+  }
+}
+
+// Add Product Modal
+function openModal() {
+  document.getElementById("modalBg").classList.add("open");
+  setTimeout(() => document.getElementById("newName").focus(), 40);
+}
+function closeModal() {
+  document.getElementById("modalBg").classList.remove("open");
+}
+async function addProduct() {
+  const name = document.getElementById("newName").value.trim();
+  if (!name) {
+    showToast("Please enter a product name.", "error");
+    return;
+  }
+  const price = document.getElementById("newPrice");
+  const stock = document.getElementById("newStock");
+  if (!price.reportValidity() || !stock.reportValidity()) return;
+  const btn = document.getElementById("addProdSubmitBtn");
+  btn.disabled = true;
+  const signal = window.shopSignal;
+  try {
+    const p = {
+      name: name.slice(0, 99),
+      category: document.getElementById("newCat").value,
+      price: Math.max(0, +document.getElementById("newPrice").value || 0),
+      stock: Math.max(0, +document.getElementById("newStock").value || 0),
+      unitsSold: 0,
+    };
+    await window.__fsAddProduct(p);
+    if (signal.aborted) return;
+    closeModal();
+    ["newName", "newPrice", "newStock"].forEach((id) => (document.getElementById(id).value = ""));
+    showToast(`${p.name} added to register.`);
+  } catch {
+    if (!signal.aborted) showToast("Could not save this product.", "error");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Record Sale Modal
+function recordSale(id) {
+  const p = products().find((x) => x.id === id);
+  if (!p) return;
+  if ((p.stock || 0) <= 0) {
+    showToast(`${p.name} is out of stock.`, "error");
+    return;
+  }
+  activeSaleProductId = id;
+  document.getElementById("saleModalTitle").textContent = `Bikri — ${p.name}`;
+  document.getElementById("saleModalSubtitle").textContent = `Available: ${p.stock} units • Rate: ₹${p.price}`;
+  const qtyInput = document.getElementById("saleQtyInput");
+  qtyInput.max = String(p.stock);
+  qtyInput.value = "1";
+  updateSaleModalCalc();
+  document.getElementById("saleModalBg").classList.add("open");
+  setTimeout(() => qtyInput.focus(), 40);
+}
+
+function stepSaleQty(delta) {
+  const p = products().find((x) => x.id === activeSaleProductId);
+  if (!p) return;
+  const input = document.getElementById("saleQtyInput");
+  const next = Math.min(p.stock || 1, Math.max(1, (parseInt(input.value, 10) || 1) + delta));
+  input.value = String(next);
+  updateSaleModalCalc();
+}
+
+function closeSaleModal() {
+  activeSaleProductId = null;
+  document.getElementById("saleModalBg").classList.remove("open");
+}
+
+function updateSaleModalCalc() {
+  const p = products().find((x) => x.id === activeSaleProductId);
+  const confirmBtn = document.getElementById("saleConfirmBtn");
+  const totalEl = document.getElementById("saleTotalPreview");
+  if (!p) {
+    confirmBtn.disabled = true;
+    totalEl.textContent = "₹0";
+    return;
+  }
+  const qty = Number(document.getElementById("saleQtyInput").value);
+  const isValid = Number.isInteger(qty) && qty >= 1 && qty <= (p.stock || 0);
+  confirmBtn.disabled = !isValid || confirmBtn.dataset.busy === "true";
+  totalEl.textContent = isValid ? "₹" + (qty * (p.price || 0)).toLocaleString("en-IN") : "₹0";
+}
+
+async function confirmRecordSale() {
+  const p = products().find((x) => x.id === activeSaleProductId);
+  if (!p) return;
+  const qty = document.getElementById("saleQtyInput").valueAsNumber;
+  if (!Number.isInteger(qty) || qty < 1 || qty > (p.stock || 0)) return;
+
+  const confirmBtn = document.getElementById("saleConfirmBtn");
+  if (confirmBtn.disabled) return;
+  confirmBtn.dataset.busy = "true";
+  confirmBtn.disabled = true;
+  const signal = window.shopSignal;
+  try {
+    const amount = qty * p.price;
+    await window.__fsRecordSale(p, qty);
+    if (signal.aborted) return;
+    closeSaleModal();
+    showToast(`Logged +₹${amount.toLocaleString("en-IN")} (${qty} × ${p.name})`);
+  } catch {
+    if (!signal.aborted) showToast("Sale not recorded. Check your connection, stock and price.", "error");
+  } finally {
+    delete confirmBtn.dataset.busy;
+    updateSaleModalCalc();
+  }
+}
+
+// Restock Modal
+function openRestockModal(id) {
+  const p = products().find((x) => x.id === id);
+  if (!p) return;
+  activeRestockProductId = id;
+  document.getElementById("restockModalTitle").textContent = `Restock — ${p.name}`;
+  document.getElementById("restockModalSubtitle").textContent = `Current shelf stock: ${p.stock} units`;
+  document.getElementById("restockQtyInput").value = "10";
+  document.getElementById("restockModalBg").classList.add("open");
+  setTimeout(() => document.getElementById("restockQtyInput").focus(), 40);
+}
+
+function closeRestockModal() {
+  activeRestockProductId = null;
+  document.getElementById("restockModalBg").classList.remove("open");
+}
+
+async function confirmRestock() {
+  const p = products().find((x) => x.id === activeRestockProductId);
+  if (!p) return;
+  const addQty = document.getElementById("restockQtyInput").valueAsNumber;
+  if (!Number.isSafeInteger(addQty) || addQty < 1 || p.stock + addQty > 1e9) {
+    showToast("Enter a valid quantity.", "error");
+    return;
+  }
+  const btn = document.getElementById("restockConfirmBtn");
+  btn.disabled = true;
+  const signal = window.shopSignal;
+  try {
+    await window.__fsRestock(p, addQty);
+    if (signal.aborted) return;
+    closeRestockModal();
+    showToast(`Added +${addQty} units to ${p.name}.`);
+  } catch {
+    if (!signal.aborted) showToast("Could not add stock.", "error");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Delete Confirmation Modal
+function openDeleteModal(id) {
+  const p = products().find((x) => x.id === id);
+  if (!p) return;
+  activeDeleteProductId = id;
+  document.getElementById("deleteModalText").textContent =
+    `Remove "${p.name}" from your catalog? This action cannot be undone.`;
+  document.getElementById("deleteModalBg").classList.add("open");
+}
+
+function closeDeleteModal() {
+  activeDeleteProductId = null;
+  document.getElementById("deleteModalBg").classList.remove("open");
+}
+
+async function confirmDeleteProduct() {
+  if (!activeDeleteProductId) return;
+  const p = products().find((x) => x.id === activeDeleteProductId);
+  const btn = document.getElementById("deleteConfirmBtn");
+  btn.disabled = true;
+  const signal = window.shopSignal;
+  try {
+    await window.__fsDeleteProduct(activeDeleteProductId);
+    if (signal.aborted) return;
+    closeDeleteModal();
+    if (p) showToast(`Removed ${p.name}.`);
+  } catch {
+    if (!signal.aborted) showToast("Could not remove the product.", "error");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Product Search
+function clearSearch() {
+  const input = document.getElementById("globalSearch");
+  input.value = "";
+  filterTable();
+  input.focus();
+}
+
+function filterTable(skipNav = false) {
+  const input = document.getElementById("globalSearch");
+  const clearBtn = document.getElementById("searchClearBtn");
+  const q = input.value.trim().toLowerCase();
+  if (clearBtn) clearBtn.classList.toggle("hidden", !q);
+
+  document.querySelectorAll("[data-product-name]").forEach((r) => {
+    const name = r.getAttribute("data-product-name") || "";
+    r.style.display = !q || name.includes(q) ? "" : "none";
+  });
+
+  if (q && !skipNav && !["dashboard", "products", "inventory"].includes(activePage)) {
+    showPage("products");
+  }
+}
+
+function resetLedger() {
+  closeModal();
+  closeSaleModal();
+  closeRestockModal();
+  closeDeleteModal();
+  document.getElementById("toastBox").replaceChildren();
+  for (const id of ["globalSearch", "newName", "newPrice", "newStock"]) document.getElementById(id).value = "";
+  document.getElementById("searchClearBtn").classList.add("hidden");
+  document.getElementById("newCat").selectedIndex = 0;
+  showPage("dashboard");
+}
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  closeModal();
+  closeSaleModal();
+  closeRestockModal();
+  closeDeleteModal();
+  window.closeKey?.();
+});
+
+const compact = window.matchMedia("(max-width: 480px)");
+function sizePlaceholders() {
+  document.getElementById("globalSearch").placeholder = compact.matches
+    ? "Search"
+    : "Filter ledger by product name...";
+  document.getElementById("chatInput").placeholder = compact.matches
+    ? "Ask Sahayak…"
+    : "Ask about your sales, stock, or restocking...";
+}
+compact.addEventListener("change", sizePlaceholders);
+sizePlaceholders();

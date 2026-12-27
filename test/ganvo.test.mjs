@@ -268,3 +268,15 @@ test("product-specific questions, period totals, malformed plans and requests", 
   assert.match((await send("A", { question: "Price of missing product?" })).answer, /enough data/);
   assert.equal((await send("A", { question: "x".repeat(17000) })).status, 413);
 });
+
+test("Sahayak applies the signed-in shop's stock alert without sending profile details", async () => {
+  const { send, records, calls, responses } = fixture();
+  await send("A", key(keyA));
+  records.set("users/A/meta/profile", { lowStockLimit: 2, ownerName: "Private Owner" });
+  assert.match((await send("A")).answer, /at least 2 units/);
+  assert.ok(!calls[0].body.includes("Private Owner"));
+  records.set("users/A/meta/profile", { lowStockLimit: "invalid" });
+  assert.match((await send("A")).answer, /below 8 units/);
+  responses.push(plan("summary"));
+  assert.match((await send("A", { question: "My dukan summary" })).answer, /3 units/);
+});

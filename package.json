@@ -4,10 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "build": "node scripts/build.mjs && tailwindcss -i web/styles.css -o public/ganvo.css --minify",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "firebase-admin": "14.7.0"
+  },
+  "devDependencies": {
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@fontsource/poppins": "5.3.1",
+    "chart.js": "4.5.1",
+    "tailwindcss": "3.4.19"
   }
 }
