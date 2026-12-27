@@ -1,0 +1,10 @@
+node_modules/
+.netlify/
+public/
+.env
+.env.*
+*.pem
+*firebase-adminsdk*.json
+service-account*.json
+firebase-debug.log*
+firestore-debug.log*

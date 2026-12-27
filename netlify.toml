@@ -1,0 +1,24 @@
+[build]
+  command = "npm run build"
+  publish = "public"
+
+[context.production.environment]
+  NODE_VERSION = "22"
+[context.deploy-preview.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+  external_node_modules = ["firebase-admin"]
+
+# Keep requests within the 60s synchronous timeout. Background functions run
+# up to 15 minutes but cannot return the immediate chat reply.
+# Static headers don't cover functions. ask-ai.mjs handles CORS.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    X-Frame-Options = "DENY"
+    Cache-Control = "no-cache"

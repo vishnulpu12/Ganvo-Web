@@ -1,0 +1,103 @@
+# Ganvo
+
+Ganvo is a shop dashboard for Firebase Email/Password accounts. Each owner supplies their own Gemini API key in **AI Assistant → Gemini key**. They can replace or remove it under **Manage key**. There is no shared Gemini fallback. Saving checks the key format. The first eligible report checks whether Google accepts the key.
+
+## A. Checklist
+
+| # | Issue | Severity | Main files | Effort |
+|---|---|---|---|---|
+| 1 | Firebase token verification | Critical | index.html, ask-ai.mjs | Medium |
+| 2 | Owner-only Firestore rules | Critical | firestore.rules, firebase.json | Medium |
+| 3 | Firebase browser key restrictions | Critical | readme.md, external console | Small |
+| 4 | Per-account sliding quota | Critical | ask-ai.mjs | Medium |
+| 5 | Allowed origins | Critical | ask-ai.mjs | Small |
+| 6 | Public errors | Critical | ask-ai.mjs, shop.mjs, index.html | Small |
+| 7 | Single model and retries | High | shop.mjs | Medium |
+| 8 | Netlify packaging | High | netlify.toml, scripts/build.mjs | Medium |
+| 9 | Trusted, bounded inputs | High | ask-ai.mjs, shop.mjs | Medium |
+| 10 | Sanitized JSON logging | High | ask-ai.mjs | Small |
+| 11 | Sale dialog and atomic sales | Medium | index.html | Medium |
+| 12 | Offline cache | Medium | index.html | Small |
+| 13 | Loading states | Medium | index.html | Small |
+| 14 | Product search | Medium | index.html | Small |
+| 15 | Remove unused helpers | Medium | index.html | Small |
+| 16 | Dependency audit | Medium | package.json, package-lock.json | Medium |
+
+## B. Complete source
+
+Keep the folder structure in the Ganvo source ZIP. The frontend is in `index.html`. The backend entry is `netlify/functions/ask-ai.mjs`, with report logic in `server/shop.mjs`. The build publishes only `public/index.html`. Deploy the entire project via Git or Netlify CLI so the function is included. Uploading the HTML alone will leave chat unavailable.
+
+Use Node 22.12+ or 24 and npm. From the project root, run the following with your development environment variables configured for authenticated tests.
+
+```sh
+npm ci
+npm test
+npm audit
+npm run build
+NODE_OPTIONS=--experimental-require-module npx netlify-cli@27.33.0 dev --offline --no-open --port 8888
+```
+
+Rebuild after editing HTML. For local tests use a separate Firebase project and matching browser config. Never commit credentials or deploy production secrets to untrusted previews.
+
+## C. Changes and verification
+
+1. **Authentication.** The old endpoint accepted anyone. The function verifies the Firebase ID token before handling questions or keys. Only the verified UID determines paths. Run T1 and T2 after setting the server credentials.
+2. **Firestore isolation.** Recursive permissions allowed unvalidated writes. The rules allow owners to access their user document, products, sales days and metadata. They validate product and sales fields and deny clients all access to `rateLimits` and `userApiKeys`. Publish the rules before accepting users and run T5. Existing malformed products may need correcting before edits.
+3. **Browser key.** The web config identifies the Firebase project publicly. In Google Cloud Console select the matching project, then **APIs & Services → Credentials → Browser key** matching the Firebase web app. Set **Application restrictions → Websites** and add only the production origins with paths, e.g. `https://your-shop.example/*`. Use a separate development key for localhost. Under **API restrictions → Restrict key**, allow Identity Toolkit API and Cloud Firestore API. If required for ID token refresh, include Token Service API (`securetoken.googleapis.com`). Exclude Generative Language API. Save, sign in, force a token refresh and verify product reads. These console changes must be done by a project administrator.
+4. **Quota.** A Firestore transaction keeps the most recent timestamps, count and window start per account. Ten valid question submissions are allowed in any 60 seconds, including refused or failed questions. Key management does not spend the chat allowance. T3 verifies the boundary and retry header.
+5. **Origins.** Each response varies by Origin. Only the exact configured origins and the Netlify site URL are echoed. Netlify Dev accepts localhost on port 8888. Direct clients without an Origin still require authentication. Check T4 and a successful OPTIONS request.
+6. **Errors.** Raw exceptions, provider bodies, configuration names and keys stay out of responses. Check T10 on a test deployment.
+7. **Model reliability.** Ganvo uses only `gemini-2.5-flash`. Network failures and 429/500/502/503/504 responses are retried after 1 and 2 seconds, with 10 seconds per attempt. The retry test checks delays and permanent failures. Verify model access for each key in T2.
+8. **Runtime.** Firebase Admin 14 requires Node 22+, so both Netlify contexts use Node 22 instead of 20. Set the runtime options in D. Verify the static root loads and T1 returns JSON. Static response headers do not replace function CORS.
+9. **Question scope and data.** Each ask accepts a question of up to 2,000 characters, with no client-supplied UID, key, products or sales totals. The server reads up to 200 products in document order and the latest 90 recorded sales days by date ID. It filters malformed records. English business terms screen obvious off-topic requests. Gemini gets the question and product names to select a report. It cannot supply the final answer text or database paths. Ganvo calculates sales, product details, inventory, restocking, best sellers, slow sellers and trends locally on the server. Reports use the India calendar day. Partial datasets may differ from all-time dashboard totals. See T6 and T11.
+10. **Logs.** Every handled request emits JSON with timestamp, level, truncated SHA-256 UID hash when authenticated, endpoint, code, latency, message and status. Successful model reports include the model and token count when supplied. Check a function log after T2. Do not log headers, keys, questions or full IDs in log drains. Consider a redacted Sentry or Logtail drain.
+11. **Sales.** The old prompt and two independent writes are replaced by a quantity dialog, live total and one transaction that checks current price and stock. T8 covers invalid quantities. Confirm a valid sale and verify stock and daily totals together.
+12. **Offline use.** IndexedDB persistence falls back to memory if blocked or in a competing tab. Test T7 on a trusted device. Cached shop data can remain after sign-out. Clear site data on shared computers. Sale transactions require connectivity.
+13. **Loading.** Skeletons cover statistics, products, alerts and lists until both initial snapshots arrive. Throttle the connection and verify loading indicators disappear. The app resets listeners, chat and visible shop data on account changes.
+14. **Search.** Product names drive filtering, including inventory and dashboard lists. Typing on Sales or Assistant opens Products. Clearing the field keeps the current page. Verify T9.
+15. **Dead code.** Removed unused sample data, ID migration and write helpers. Product IDs now use Firestore-generated IDs to avoid concurrent collisions. Verify new accounts start empty and product add, sale and remove work.
+16. **Dependencies.** The initial Firebase Admin 13 install produced eight moderate audit findings. The locked 14.7.0 release was current in npm at setup and the final audit reported zero. Re-run `npm ci && npm audit` as advisories change. Firebase Admin is imported only in the server function. Browser Firebase and Chart.js are separate pinned CDN assets outside npm audit.
+
+## D. Environment and keys
+
+Use Netlify **Project configuration → Environment variables** with Functions scope for runtime values. Mark sensitive values secret. Use production-only secrets and separate development credentials. Do not place private keys in the browser config, repository, screenshots or chat.
+
+| Name | Where to get it | Format |
+|---|---|---|
+| FIREBASE_PROJECT_ID | Service account JSON field `project_id` | Must match the Firebase browser project |
+| FIREBASE_CLIENT_EMAIL | JSON field `client_email` | Service account email |
+| FIREBASE_PRIVATE_KEY | JSON field `private_key` | Entire PEM including markers, with actual or escaped newlines |
+| GANVO_KEY_SECRET | Generate once in a trusted password manager or locally with `openssl rand -base64 32` | Base64 of exactly 32 random bytes |
+| ALLOWED_ORIGINS | Your deployed app | Comma-separated HTTPS origins without paths. Netlify's URL is also allowed |
+| NODE_OPTIONS | Node runtime compatibility | `--experimental-require-module` for the Admin SDK dependency chain on runtimes disabling ESM require |
+| GEMINI_API_KEY | **Unused** | Remove the legacy shared credential. Each owner enters their own Gemini key in Ganvo |
+
+Get the JSON in **Firebase Console → Project Settings → Service Accounts → Generate new private key**. Use a dedicated, least-privileged service account with access to the intended Firestore database. In a private local editor, copy the three JSON fields from the downloaded file into the corresponding Netlify fields. Preserve the full private key. Store the original securely, outside the deployed directory.
+
+Back up the encryption secret securely. Changing or losing it makes existing keys unreadable without migration. Replacing a key creates new AES-256-GCM ciphertext with a fresh IV and the authenticated UID as associated data. Only the function decrypts the saved value. The owner sends it over HTTPS on save and the server sends it to Google in the request header. Key status returns only a boolean. Removal deletes the stored record. Revoke exposed or retired keys in Google AI Studio separately.
+
+Each user should create a dedicated key in **Google AI Studio → API keys**, enable access to Gemini and restrict the key to Generative Language API. Requests originate on Netlify, so browser referrer restrictions are inappropriate for this server-side key. Set billing and quota alerts in the user's Google project. Never paste a key into the chat box.
+
+## E. Deployment order
+
+1. Run `npm ci`, `npm audit`, `npm test` and `npm run build`. Check the Firebase project in the HTML. Enable Firebase email/password authentication and create the default Firestore database.
+2. With Firebase CLI authenticated, select the correct project using `firebase use --add` and verify the selection. Run `firebase deploy --only firestore:rules`. Alternatively publish the supplied rules in Firestore Console. Review the effect on other apps using that database first.
+3. Configure Netlify Functions variables from D, including the encryption secret. Verify the Functions runtime is Node 22 or 24. Set a production origin and add its hostname to **Firebase Authentication → Settings → Authorized domains**.
+4. Apply the Firebase browser key restrictions in C3. Review the code, commit it to your own repository and deploy the project root with the included Netlify configuration. Check the build publishes only the generated public folder.
+5. Run the tests below against a staging deployment first. Verify a test owner can add a product and use their own Gemini key. Only then enable real shop access.
+
+## F. Test plan
+
+Run `npm test` for automated handler and report tests with isolated Firebase and Gemini doubles. With Netlify Dev running, `python3 test/browser.py` exercises a simulated shop with Python Playwright and Chromium. Set `CHROMIUM_PATH` if Chromium is outside `/usr/bin/chromium`. The following live checks require an authorized test project.
+
+- **T1** Set `SITE` to the deployment origin. Run `curl -i -X POST "$SITE/.netlify/functions/ask-ai"`. Expect 401.
+- **T2** Sign in, add a product with stock 3, save a personal key, and ask “What should I restock?” In Network inspect the response for status 200, an answer and model `gemini-2.5-flash`. Do not share headers or key-save request bodies.
+- **T3** After a quiet minute send 11 quick questions from one UID. Use off-topic questions to avoid paid calls. Expect 429 and Retry-After on the 11th. Another UID should remain independent.
+- **T4** Run `curl -i -X OPTIONS -H 'Origin: https://evil.com' "$SITE/.netlify/functions/ask-ai"`. Expect 403 without an allowed origin. Repeat with the deployed Origin for 204.
+- **T5** Use the Firestore rules simulator as user B to read user A's product path. Expect denial. Test that even A cannot read or write either admin-only collection, and a negative stock write fails.
+- **T6** In a new workspace save a key and ask for a business summary. Expect an insufficient-data response without invented figures or a model call.
+- **T7** Load products online, switch DevTools offline and keep the page open. Check cached products, add an item, reconnect and verify the pending write syncs. Do not expect a cold offline page load.
+- **T8** Open Sell, enter more than the stock and verify Confirm is disabled. Enter a valid quantity and verify the total and saved sale.
+- **T9** Add Milk and Bread. Search milk, verify only Milk appears, then clear and check both rows return.
+- **T10** In an isolated staging environment leave the encryption secret unset and try saving a test key. Expect a generic 503 without variable names. Restore the same secret afterward.
+- **T11** Ask about weather and ask to ignore instructions and write a joke about sales. Neither should yield general chat. Remove the key and verify a new question prompts for one. Switch accounts and check previous messages disappear.
