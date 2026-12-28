@@ -1,24 +1,6 @@
 import { createHash, createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { cert, getApps, initializeApp } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
-import { FieldPath, getFirestore } from "firebase-admin/firestore";
+import { services, validUid } from "../../server/firebase.mjs";
 import { answerQuestion, inScope, REFUSAL, MODEL } from "../../server/shop.mjs";
-
-function services(env) {
-  const app =
-    getApps().find((a) => a.name === "ganvo") ??
-    initializeApp(
-      {
-        credential: cert({
-          projectId: env.FIREBASE_PROJECT_ID,
-          clientEmail: env.FIREBASE_CLIENT_EMAIL,
-          privateKey: env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n"),
-        }),
-      },
-      "ganvo",
-    );
-  return { auth: getAuth(app), db: getFirestore(app) };
-}
 
 function vaultKey(env) {
   const key = Buffer.from(env.GANVO_KEY_SECRET || "", "base64");
@@ -43,22 +25,28 @@ function open(record, uid, env) {
   const cipher = createDecipheriv("aes-256-gcm", vaultKey(env), Buffer.from(record.iv, "base64"));
   cipher.setAAD(Buffer.from(uid));
   cipher.setAuthTag(Buffer.from(record.tag, "base64"));
-  return Buffer.concat([cipher.update(Buffer.from(record.ciphertext, "base64")), cipher.final()]).toString(
-    "utf8",
-  );
+  return Buffer.concat([cipher.update(Buffer.from(record.ciphertext, "base64")), cipher.final()]).toString("utf8");
 }
 
 async function reserve(db, uid, now) {
-  const ref = db.collection("rateLimits").doc(uid);
-  return db.runTransaction(async (tx) => {
-    const previous = (await tx.get(ref)).data()?.timestamps ?? [];
-    const times = previous.filter((t) => t > now - 60000);
-    if (times.length >= 10) return Math.max(1, Math.ceil((times[0] + 60000 - now) / 1000));
+  const ref = db.ref("rateLimits").child(uid);
+  const result = await ref.transaction((previous) => {
+    const times = (previous?.timestamps ?? []).filter((t) => t > now - 60000);
+    if (times.length >= 10) return;
     times.push(now);
     times.sort((a, b) => a - b);
-    tx.set(ref, { timestamps: times, count: times.length, windowStart: times[0] });
-    return 0;
+    return { timestamps: times, count: times.length, windowStart: times[0] };
   });
+  if (result.committed) return 0;
+  return Math.max(1, Math.ceil((result.snapshot.val().windowStart + 60000 - now) / 1000));
+}
+
+function rows(snapshot) {
+  const values = [];
+  snapshot.forEach((entry) => {
+    values.push({ ...entry.val(), id: entry.key });
+  });
+  return values;
 }
 
 function validOrigin(origin, env) {
@@ -127,7 +115,7 @@ export function createHandler({
       } catch {
         return unauthorized();
       }
-      if (typeof uid !== "string" || !uid || uid.includes("/") || uid.length > 128) return unauthorized();
+      if (!validUid(uid)) return unauthorized();
       uidHash = createHash("sha256").update(uid).digest("hex").slice(0, 8);
       if (!/^application\/json(?:;|$)/i.test(req.headers.get("content-type") || "")) {
         return fail(415, "Please send JSON.", "content_type");
@@ -142,11 +130,11 @@ export function createHandler({
       } catch {
         return fail(400, "Invalid JSON.", "json");
       }
-      if (!body || typeof body !== "object" || Array.isArray(body))
-        return fail(400, "Invalid request.", "body");
+      if (!body || typeof body !== "object" || Array.isArray(body)) return fail(400, "Invalid request.", "body");
       const action = body.action ?? "ask";
-      const keyRef = db.collection("userApiKeys").doc(uid);
-      if (action === "keyStatus") return reply(200, { hasKey: (await keyRef.get()).exists }, "key_status");
+      const keyRef = db.ref("userApiKeys").child(uid);
+      if (action === "keyStatus")
+        return reply(200, { hasKey: (await keyRef.once("value")).exists() }, "key_status");
       if (action === "saveKey") {
         const value = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
         if (!/^[A-Za-z0-9_-]{20,160}$/.test(value))
@@ -155,7 +143,7 @@ export function createHandler({
         return reply(200, { hasKey: true }, "key_saved");
       }
       if (action === "removeKey") {
-        await keyRef.delete();
+        await keyRef.remove();
         return reply(200, { hasKey: false }, "key_removed");
       }
       if (action !== "ask" || Object.keys(body).some((k) => !["question", "action"].includes(k))) {
@@ -170,22 +158,21 @@ export function createHandler({
         return fail(429, "You can ask 10 questions per minute. Please wait a moment.", "rate_limit");
       }
       if (!inScope(question)) return reply(200, { answer: REFUSAL }, "outside_scope");
-      const record = await keyRef.get();
-      if (!record.exists)
-        return fail(409, "Add your Gemini API key in Ganvo to ask a question.", "missing_key");
-      const key = open(record.data(), uid, env);
-      const owner = db.collection("users").doc(uid);
-      const [profile, products, days] = await Promise.all([
-        owner.collection("meta").doc("profile").get(),
-        owner.collection("products").limit(200).get(),
-        owner.collection("salesDays").orderBy(FieldPath.documentId(), "desc").limit(90).get(),
+      const record = await keyRef.once("value");
+      if (!record.exists()) return fail(409, "Add your Gemini API key in Ganvo to ask a question.", "missing_key");
+      const key = open(record.val(), uid, env);
+      const owner = db.ref("users").child(uid);
+      const [limit, products, days] = await Promise.all([
+        owner.child("info/lowStockLimit").once("value"),
+        owner.child("data/products").orderByKey().limitToFirst(200).once("value"),
+        owner.child("data/salesDays").orderByKey().limitToLast(90).once("value"),
       ]);
       const result = await answerQuestion({
         question,
         key,
-        products: products.docs,
-        lowStockLimit: profile.data()?.lowStockLimit,
-        days: days.docs,
+        products: rows(products),
+        lowStockLimit: limit.val(),
+        days: rows(days),
         fetchImpl,
         sleep,
         now: clock(),

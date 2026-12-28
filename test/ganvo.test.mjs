@@ -10,7 +10,7 @@ const keyA = randomBytes(30).toString("hex"),
 const key = (value) => ({ action: "saveKey", apiKey: value });
 const ask = { question: "What should I restock?" };
 const product = (name, stock = 3) => ({ name, stock, unitsSold: 4, price: 25 });
-const snapshot = (id, value) => ({ id, exists: value !== undefined, data: () => value });
+const row = (id, value) => ({ id, ...value });
 function plan(report = "restock", index = -1, period = "all") {
   return Response.json({
     candidates: [
@@ -22,47 +22,57 @@ function plan(report = "restock", index = -1, period = "all") {
 function fixture() {
   let now = Date.UTC(2026, 4, 1);
   const records = new Map([
-    ["users/A/products/a", product("Milk")],
-    ["users/B/products/b", product("Tea")],
+    ["users/A/data/products/a", product("Milk")],
+    ["users/B/data/products/b", product("Tea")],
   ]);
   const logs = [],
     calls = [],
     responses = [],
     waits = [];
-  function collection(path) {
+  let queue = Promise.resolve();
+  function ref(path) {
+    let limit = 0;
     return {
-      doc(id) {
-        const name = path + "/" + id;
-        return {
-          collection: (child) => collection(name + "/" + child),
-          get: async () => snapshot(id, records.get(name)),
-          set: (v) => records.set(name, v),
-          delete: () => records.delete(name),
-        };
-      },
-      orderBy() {
+      child: (id) => ref(path + "/" + id),
+      set: (v) => records.set(path, v),
+      remove: () => records.delete(path),
+      orderByKey() {
         return this;
       },
-      limit(n) {
+      limitToFirst(n) {
+        limit = n;
+        return this;
+      },
+      limitToLast(n) {
+        limit = -n;
+        return this;
+      },
+      async once(type) {
+        assert.equal(type, "value");
+        const value = records.get(path);
         return {
-          get: async () => ({
-            docs: Array.from(records.entries())
+          exists: () => value !== undefined,
+          val: () => value ?? null,
+          forEach(fn) {
+            const entries = Array.from(records.entries())
               .filter(([name]) => name.startsWith(path + "/"))
-              .slice(0, n)
-              .map(([name, v]) => snapshot(name.split("/").at(-1), v)),
-          }),
+              .sort();
+            const selected = limit < 0 ? entries.slice(limit) : entries.slice(0, limit);
+            selected.forEach(([name, v]) => fn({ key: name.split("/").at(-1), val: () => v }));
+          },
         };
+      },
+      transaction(fn) {
+        queue = queue.then(async () => {
+          const value = fn(records.get(path) ?? null);
+          if (value !== undefined) records.set(path, value);
+          return { committed: value !== undefined, snapshot: await this.once("value") };
+        });
+        return queue;
       },
     };
   }
-  let queue = Promise.resolve();
-  const db = {
-    collection,
-    runTransaction(fn) {
-      queue = queue.then(() => fn({ get: (ref) => ref.get(), set: (ref, v) => ref.set(v) }));
-      return queue;
-    },
-  };
+  const db = { ref };
   const auth = {
     async verifyIdToken(token) {
       if (!["A", "B"].includes(token)) throw Error("private reason");
@@ -223,13 +233,13 @@ test("single-model retry, no key errors leaked, no retry on permanent failure", 
 test("malformed records and totals are filtered, counts capped, no empty hallucinations", async () => {
   const { send, calls, records } = fixture();
   await send("A", key(keyA));
-  records.set("users/A/products/a", product("Invalid", -3));
-  records.set("users/A/salesDays/2026-05-01", { units: 1, amount: "fake" });
+  records.set("users/A/data/products/a", product("Invalid", -3));
+  records.set("users/A/data/salesDays/2026-05-01", { units: 1, amount: "fake" });
   assert.match((await send()).answer, /enough data/);
   assert.equal(calls.length, 0);
-  const products = Array.from({ length: 201 }, (_, i) => snapshot(String(i), product("Item " + i)));
+  const products = Array.from({ length: 201 }, (_, i) => row(String(i), product("Item " + i)));
   const days = Array.from({ length: 91 }, (_, i) =>
-    snapshot(new Date(Date.UTC(2026, 4, 1 - i)).toISOString().slice(0, 10), { units: 2, amount: 60 }),
+    row(new Date(Date.UTC(2026, 4, 1 - i)).toISOString().slice(0, 10), { units: 2, amount: 60 }),
   );
   const res = await answerQuestion({
     products,
@@ -248,8 +258,8 @@ test("malformed records and totals are filtered, counts capped, no empty halluci
 test("product-specific questions, period totals, malformed plans and requests", async () => {
   const { send, records, responses } = fixture();
   await send("A", key(keyA));
-  records.set("users/A/salesDays/2026-05-01", { amount: 150, units: 6 });
-  records.set("users/A/salesDays/2026-04-30", { amount: 75, units: 3 });
+  records.set("users/A/data/salesDays/2026-05-01", { amount: 150, units: 6 });
+  records.set("users/A/data/salesDays/2026-04-30", { amount: 75, units: 3 });
   responses.push(
     plan("product", 0),
     plan("sales", -1, "today"),
@@ -272,10 +282,12 @@ test("product-specific questions, period totals, malformed plans and requests", 
 test("Sahayak applies the signed-in shop's stock alert without sending profile details", async () => {
   const { send, records, calls, responses } = fixture();
   await send("A", key(keyA));
-  records.set("users/A/meta/profile", { lowStockLimit: 2, ownerName: "Private Owner" });
+  records.set("users/A/info/name", "Private Owner");
+  records.set("users/A/info/lowStockLimit", 2);
+  records.set("users/A/data/customers/c1", { name: "Private Customer", due: 10 });
   assert.match((await send("A")).answer, /at least 2 units/);
-  assert.ok(!calls[0].body.includes("Private Owner"));
-  records.set("users/A/meta/profile", { lowStockLimit: "invalid" });
+  assert.doesNotMatch(calls[0].body, /Private Owner|Private Customer/);
+  records.set("users/A/info/lowStockLimit", "invalid");
   assert.match((await send("A")).answer, /below 8 units/);
   responses.push(plan("summary"));
   assert.match((await send("A", { question: "My dukan summary" })).answer, /3 units/);

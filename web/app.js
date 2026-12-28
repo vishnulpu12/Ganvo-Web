@@ -12,18 +12,16 @@ import {
   signOut,
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 import {
-  getFirestore,
-  collection,
-  doc,
-  addDoc,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  onSnapshot,
+  getDatabase,
+  ref,
+  push,
+  update,
+  remove,
+  onValue,
   runTransaction,
   increment,
-  enableIndexedDbPersistence,
-} from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+  serverTimestamp,
+} from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCEu6jIT9oJW-L8XSlVlyxv8ovF7v6-RR4",
@@ -36,10 +34,7 @@ const firebaseConfig = {
   measurementId: "G-W7SQ7RVKGM",
 };
 const fbApp = initializeApp(firebaseConfig);
-const dbfs = getFirestore(fbApp);
-enableIndexedDbPersistence(dbfs).catch((e) => {
-  if (!["failed-precondition", "unimplemented"].includes(e.code)) console.warn("Offline storage unavailable.");
-});
+const db = getDatabase(fbApp);
 const auth = getAuth(fbApp);
 
 const $ = (id) => document.getElementById(id);
@@ -47,14 +42,13 @@ const rs = (n) => "₹" + n.toLocaleString("en-IN");
 const indiaDate = (offset = 0) =>
   new Date(Date.now() + 330 * 60000 + offset * 86400000).toISOString().slice(0, 10);
 let currentUser = null,
+  plan = null,
   demo = false,
   products = [],
   salesDays = {},
   customers = [],
   profile = {};
-let productsLoaded = false,
-  salesLoaded = false,
-  customersSubscribed = false;
+let loaded = false;
 let session = new AbortController();
 let otp,
   captcha,
@@ -62,7 +56,7 @@ let otp,
 
 window.__getProducts = () => products;
 window.__getSalesDays = () => salesDays;
-window.__isLoading = () => !(productsLoaded && salesLoaded);
+window.__isLoading = () => !loaded;
 
 function loadDemo() {
   products = [
@@ -86,43 +80,40 @@ function loadDemo() {
     const date = indiaDate(i - 6);
     salesDays[date] = { date, amount, units: Math.round(amount / 48) };
   });
-  productsLoaded = salesLoaded = true;
+  loaded = true;
+  $("pPlan").textContent = "Demo";
   applyProfile({
-    ownerName: "Rajesh Sharma",
-    shopName: "Sharma Kirana & General Store",
+    name: "Rajesh Sharma",
+    shop: "Sharma Kirana & General Store",
     businessType: "Kirana / Grocery",
     ownerPhone: "9876543210",
-    email: "demo@example.com",
+    mail: "demo@example.com",
   });
   $("storageBannerText").textContent =
     "Demo Counter Active — Sales, stock and customer entries stay in memory until you leave. Sahayak uses sample data.";
   $("storageBanner").classList.remove("hidden");
 }
-function userCollection(name) {
-  if (!currentUser) throw new Error("Please login first.");
-  return collection(dbfs, "users", currentUser.uid, name);
-}
-function userDoc(name, id) {
-  if (!currentUser) throw new Error("Please login first.");
-  return doc(dbfs, "users", currentUser.uid, name, id);
+function userRef(path = "") {
+  if (!currentUser || currentUser.uid !== auth.currentUser?.uid) throw new Error("Please login first.");
+  return ref(db, `users/${currentUser.uid}${path ? "/" + path : ""}`);
 }
 
-window.__fsAddProduct = async (p) => {
-  if (!demo) return addDoc(userCollection("products"), p);
+window.__shopAddProduct = async (p) => {
+  if (!demo) return push(userRef("data/products"), p);
   products.push({ id: crypto.randomUUID(), ...p });
   refresh();
 };
-window.__fsDeleteProduct = async (id) => {
-  if (!demo) return deleteDoc(userDoc("products", id));
+window.__shopDeleteProduct = async (id) => {
+  if (!demo) return remove(userRef("data/products/" + id));
   products = products.filter((p) => p.id !== id);
   refresh();
 };
-window.__fsRestock = async (p, qty) => {
-  if (!demo) return updateDoc(userDoc("products", p.id), { stock: increment(qty) });
+window.__shopRestock = async (p, qty) => {
+  if (!demo) return update(userRef("data/products/" + p.id), { stock: increment(qty) });
   p.stock += qty;
   refresh();
 };
-window.__fsRecordSale = (item, qty) => {
+window.__shopRecordSale = async (item, qty) => {
   const today = indiaDate();
   if (demo) {
     const row = (salesDays[today] ??= { date: today, amount: 0, units: 0 });
@@ -133,16 +124,25 @@ window.__fsRecordSale = (item, qty) => {
     refresh();
     return;
   }
-  const product = userDoc("products", item.id);
-  const sales = userDoc("salesDays", today);
-  return runTransaction(dbfs, async (tx) => {
-    const current = (await tx.get(product)).data();
-    if (!current || current.price !== item.price || !Number.isSafeInteger(qty) || qty < 1 || current.stock < qty) {
-      throw new Error("Sale changed");
-    }
-    tx.update(product, { stock: current.stock - qty, unitsSold: (current.unitsSold || 0) + qty });
-    tx.set(sales, { date: today, amount: increment(qty * current.price), units: increment(qty) }, { merge: true });
-  });
+  // The active account listener supplies the initial transaction snapshot.
+  // Firebase retries this callback against the latest ledger if another sale wins.
+  const result = await runTransaction(
+    userRef("data"),
+    (data) => {
+      const product = data?.products?.[item.id];
+      if (!product || product.price !== item.price || !Number.isSafeInteger(qty) || qty < 1 || product.stock < qty)
+        return;
+      product.stock -= qty;
+      product.unitsSold += qty;
+      data.salesDays ??= {};
+      const day = (data.salesDays[today] ??= { date: today, amount: 0, units: 0 });
+      day.amount += qty * product.price;
+      day.units += qty;
+      return data;
+    },
+    { applyLocally: false },
+  );
+  if (!result.committed) throw new Error("Sale changed");
 };
 
 function loadReports() {
@@ -188,8 +188,8 @@ function applyProfile(data) {
   profile = data;
   const limit = data.lowStockLimit;
   window.__gvLimit = Number.isInteger(limit) && limit >= 1 && limit <= 999 ? limit : 8;
-  const owner = String(data.ownerName || currentUser?.displayName || currentUser?.email?.split("@")[0] || "Owner");
-  const shop = String(data.shopName || owner + "'s Dukan");
+  const owner = String(data.name || currentUser?.displayName || currentUser?.email?.split("@")[0] || "Owner");
+  const shop = String(data.shop || owner + "'s Dukan");
   const initials = owner
     .trim()
     .split(/\s+/)
@@ -216,10 +216,10 @@ function applyProfile(data) {
   $("sCity").value = data.city || "";
   $("sAddress").value = data.address || "";
   $("sLimit").value = window.__gvLimit;
-  $("sPhone").value = currentUser?.phoneNumber || data.ownerPhone || data.phone || "";
+  $("sPhone").value = currentUser?.phoneNumber || data.ownerPhone || "";
   $("sPhone").readOnly = !!$("sPhone").value;
   $("phoneLabel").textContent = $("sPhone").readOnly ? "Mobile number (locked)" : "Mobile number";
-  $("sEmail").value = currentUser?.email || data.email || "";
+  $("sEmail").value = currentUser?.email || data.mail || "";
   $("profileEmail").textContent = $("sEmail").value;
   refresh();
 }
@@ -228,21 +228,21 @@ $("setForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const { signal } = session;
   const data = {
-    ownerName: $("sOwner").value.trim(),
-    shopName: $("sShop").value.trim(),
+    name: $("sOwner").value.trim(),
+    shop: $("sShop").value.trim(),
     businessType: $("sType").value,
     address: $("sAddress").value.trim(),
     city: $("sCity").value.trim(),
     lowStockLimit: $("sLimit").valueAsNumber,
   };
-  if (!data.ownerName || !data.shopName) {
+  if (!data.name || !data.shop) {
     $("sMsg").textContent = "Enter the owner and shop names.";
     return;
   }
   if (!$("sPhone").readOnly && $("sPhone").value.trim()) data.ownerPhone = $("sPhone").value.trim();
   try {
     if (demo) applyProfile({ ...profile, ...data });
-    else await setDoc(userDoc("meta", "profile"), data, { merge: true });
+    else await update(userRef("info"), data);
     if (!signal.aborted) $("sMsg").textContent = "Profile saved.";
   } catch {
     if (!signal.aborted) $("sMsg").textContent = "Could not save your profile. Please try again.";
@@ -250,11 +250,11 @@ $("setForm").addEventListener("submit", async (event) => {
 });
 $("shareCard").addEventListener("click", async () => {
   const { signal } = session;
-  const text = [profile.shopName, profile.businessType, profile.address, profile.city, $("sPhone").value]
+  const text = [profile.shop, profile.businessType, profile.address, profile.city, $("sPhone").value]
     .filter(Boolean)
     .join("\n");
   try {
-    if (navigator.share) await navigator.share({ title: profile.shopName, text });
+    if (navigator.share) await navigator.share({ title: profile.shop, text });
     else {
       await navigator.clipboard.writeText(text);
       if (!signal.aborted) $("sMsg").textContent = "Dukan card copied.";
@@ -298,7 +298,7 @@ $("custForm").addEventListener("submit", async (event) => {
     if (demo) {
       customers.push({ ...c, id: crypto.randomUUID() });
       showCustomers();
-    } else await addDoc(userCollection("customers"), c);
+    } else await push(userRef("data/customers"), c);
     if (!signal.aborted) event.target.reset();
   } catch {
     if (!signal.aborted) showToast("Could not save the customer. Please try again.", "error");
@@ -314,89 +314,73 @@ $("cList").addEventListener("click", async (event) => {
     if (demo) {
       customers.find((c) => c.id === id).due = 0;
       showCustomers();
-    } else await updateDoc(userDoc("customers", id), { due: 0 });
+    } else await update(userRef("data/customers/" + id), { due: 0 });
   } catch {
     if (!signal.aborted) showToast("Could not mark this balance as paid.", "error");
   }
 });
 
-function listen(ref, handle, failed) {
-  const { signal } = session;
-  const stop = onSnapshot(
-    ref,
-    (snap) => {
-      if (!signal.aborted) handle(snap);
-    },
-    () => {
-      if (signal.aborted) return;
-      if (failed) return failed();
-      $("storageBannerText").textContent = "Could not sync your ledger. Check your connection and reload.";
-      $("storageBanner").classList.remove("hidden");
-    },
-  );
-  signal.addEventListener("abort", stop, { once: true });
-}
-
 window.onNavigate = (page) => {
   if (page === "assistant") window.checkKey();
-  if (page === "customers" && currentUser && !customersSubscribed) {
-    customersSubscribed = true;
-    $("cList").textContent = "Loading customer balances…";
-    listen(
-      userCollection("customers"),
-      (snap) => {
-        customers = snap.docs
-          .map((d) => ({ ...d.data(), id: d.id }))
-          .filter((c) => typeof c.name === "string" && Number.isFinite(c.due) && c.due >= 0);
-        showCustomers();
-      },
-      () => {
-        customersSubscribed = false;
-        $("cList").textContent = "Unable to load customers. Please check access to this shop’s ledger.";
-      },
-    );
-  }
 };
 
-function listenToShop(user) {
-  listen(userDoc("meta", "profile"), (snap) => {
-    const data = snap.data();
-    if (data?.shopName) {
-      applyProfile(data);
-      $("gvOnboard").classList.add("hidden");
-    } else {
-      $("obType").innerHTML = $("businessType").innerHTML;
-      $("obEmail").value = user.email || "";
-      $("obEmail").readOnly = !!user.email;
-      $("obMobile").value = user.phoneNumber || "";
-      $("obMobile").readOnly = !!user.phoneNumber;
-      $("obOwner").value = user.displayName || "";
-      $("gvOnboard").classList.remove("hidden");
-    }
+function rows(snapshot) {
+  const items = [];
+  snapshot.forEach((entry) => {
+    items.push({ ...entry.val(), id: entry.key });
   });
-  listen(userCollection("products"), (snap) => {
-    products = snap.docs
-      .map((d) => ({ ...d.data(), id: d.id }))
-      .filter(
+  return items;
+}
+
+function listenToShop(user) {
+  const { signal } = session;
+  const stop = onValue(
+    userRef(),
+    (snapshot) => {
+      if (signal.aborted) return;
+      plan = snapshot.child("plan").val();
+      const info = snapshot.child("info").val();
+      if (!info) {
+        $("obType").innerHTML = $("businessType").innerHTML;
+        $("obEmail").value = user.email || "";
+        $("obEmail").readOnly = !!user.email;
+        $("obMobile").value = user.phoneNumber || "";
+        $("obMobile").readOnly = !!user.phoneNumber;
+        $("obOwner").value = user.displayName || "";
+        $("gvOnboard").classList.remove("hidden");
+        return;
+      }
+      if ($("obSetup").classList.contains("hidden")) $("gvOnboard").classList.add("hidden");
+      $("pPlan").textContent = plan === "paid" ? "Paid" : "Free";
+      products = rows(snapshot.child("data/products")).filter(
         (p) =>
           typeof p.name === "string" &&
           Number.isFinite(p.price) &&
           Number.isSafeInteger(p.stock) &&
-          Number.isSafeInteger(p.unitsSold ?? 0),
+          Number.isSafeInteger(p.unitsSold),
       );
-    productsLoaded = true;
-    refresh();
-  });
-  listen(userCollection("salesDays"), (snap) => {
-    salesDays = {};
-    snap.forEach((d) => {
-      const v = d.data();
-      if (/^\d{4}-\d{2}-\d{2}$/.test(d.id) && Number.isFinite(v.amount) && Number.isSafeInteger(v.units))
-        salesDays[d.id] = { date: d.id, amount: v.amount, units: v.units };
-    });
-    salesLoaded = true;
-    refresh();
-  });
+      customers = rows(snapshot.child("data/customers")).filter(
+        (c) => typeof c.name === "string" && Number.isFinite(c.due) && c.due >= 0,
+      );
+      salesDays = {};
+      snapshot.child("data/salesDays").forEach((day) => {
+        const v = day.val();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(day.key) && Number.isFinite(v.amount) && Number.isSafeInteger(v.units))
+          salesDays[day.key] = { date: day.key, amount: v.amount, units: v.units };
+      });
+      loaded = true;
+      showCustomers();
+      // Stock changes must not replace unsaved profile form edits.
+      if (JSON.stringify(info) !== JSON.stringify(profile)) applyProfile(info);
+      else refresh();
+    },
+    () => {
+      if (signal.aborted) return;
+      $("storageBannerText").textContent = "Could not sync your shop. Check Firebase access and reload.";
+      $("storageBanner").classList.remove("hidden");
+    },
+  );
+  signal.addEventListener("abort", stop, { once: true });
 }
 
 $("obForm").addEventListener("submit", async (event) => {
@@ -404,15 +388,16 @@ $("obForm").addEventListener("submit", async (event) => {
   const { signal } = session;
   const value = (id) => $(id).value.trim();
   const data = {
-    email: value("obEmail"),
-    ownerPhone: value("obMobile"),
-    ownerName: value("obOwner"),
-    shopName: value("obShop"),
+    mail: currentUser.email || value("obEmail"),
+    ownerPhone: currentUser.phoneNumber || value("obMobile"),
+    name: value("obOwner"),
+    shop: value("obShop"),
     businessType: value("obType"),
     address: value("obAddress"),
-    createdAt: new Date().toISOString(),
+    lowStockLimit: 8,
+    createdAt: serverTimestamp(),
   };
-  if (!data.shopName || !data.ownerName || !data.address) {
+  if (!data.shop || !data.name || !data.address) {
     $("obMsg").textContent = "Please enter your name, shop and address.";
     return;
   }
@@ -421,7 +406,9 @@ $("obForm").addEventListener("submit", async (event) => {
   $("obBar").style.width = "50%";
   $("obStep").textContent = "Saving your shop details";
   try {
-    await setDoc(userDoc("meta", "profile"), data, { merge: true });
+    // An administrator may have assigned a plan before the first sign-in.
+    if (plan === null) await update(userRef(), { info: data, plan: "free" });
+    else await update(userRef("info"), data);
     if (signal.aborted) return;
     $("obBar").style.width = "100%";
     $("gvOnboard").classList.add("hidden");
@@ -545,18 +532,19 @@ function openSession(user, preview = false) {
   session = new AbortController();
   window.shopSignal = session.signal;
   currentUser = user;
+  plan = null;
   demo = preview;
   products = [];
   salesDays = {};
   customers = [];
   profile = {};
-  productsLoaded = salesLoaded = customersSubscribed = false;
+  loaded = false;
   window.__gvLimit = 8;
   captcha?.clear();
   captcha = null;
   resetOtp();
   for (const id of ["authForm", "gvPhoneForm", "custForm", "setForm", "obForm"]) $(id).reset();
-  for (const id of ["sMsg", "obMsg", "profileName", "profileEmail", "pShop", "pAvatar", "pType", "pCity"])
+  for (const id of ["sMsg", "obMsg", "profileName", "profileEmail", "pShop", "pAvatar", "pType", "pCity", "pPlan"])
     $(id).textContent = "";
   $("custForm").querySelector("button").disabled = false;
   $("authScreen").classList.toggle("hidden", !!user || demo);

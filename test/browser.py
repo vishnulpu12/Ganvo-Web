@@ -10,9 +10,10 @@ from playwright.sync_api import sync_playwright, expect
 
 URL = sys.argv[1] if len(sys.argv)>1 else "http://localhost:8888/"
 AUTH = """
-export function getAuth(){return {}}
+const auth = {};
+export function getAuth(){return auth}
 export function onAuthStateChanged(_,cb) {
-  window.switchAccount = uid => cb(uid ? {
+  window.switchAccount = uid => cb(auth.currentUser = uid ? {
     uid, email:uid+'@example.test', getIdToken:async()=>uid
   } : null);
   window.switchAccount('ownerA');
@@ -29,37 +30,49 @@ export async function signInWithPhoneNumber(_,phone){
 }
 """
 STORE = """
-export function getFirestore(){return {}}
-export async function enableIndexedDbPersistence(){window.persistence=true}
-export const doc=(_, ...path)=>path.join('/');
-export const collection=doc;
-export const increment=n=>n;
-export function deleteDoc(){}
-export async function addDoc(path,value){window.added=[path,value];}
-export async function updateDoc(path,value){window.updated=[path,value];}
-export async function setDoc(path,value){window.profileWrite=[path,value];}
-export function onSnapshot(path,cb){
-  const send=()=>{
-    if(path.endsWith('profile')) return cb({data:()=>path.includes('newShop')?undefined:{shopName:'Test Store',ownerName:'Test Owner'}});
-    if(path.endsWith('/customers'))return cb({docs:[{id:'c1',data:()=>({name:'Rita',phone:'',due:22})}]});
-    let rows=path.endsWith('products') && path.includes('ownerA')?
-      [{name:'Milk',stock:3,price:25,unitsSold:4,category:'Dairy',emoji:'<b>test</b>'},
-      {name:'Bread',stock:12,price:20,unitsSold:20,category:'Food'}]:[];
-    const docs=rows.map((v,i)=>({id:'p'+i,data:()=>v}));
-    cb({docs,forEach:f=>docs.forEach(f)});
+export function getDatabase(){return {}}
+export const ref=(_,path)=>path;
+export const increment=n=>({".sv":{increment:n}});
+export const serverTimestamp=()=>({".sv":"timestamp"});
+export function remove(){}
+export async function push(path,value){window.added=[path,value];}
+export async function update(path,value){window.updated=[path,value];}
+function snap(value,key) {
+  return {
+    key, val:()=>value??null,
+    child:path=>snap(path.split('/').reduce((v,k)=>v?.[k],value)),
+    forEach:fn=>Object.entries(value??{}).forEach(([k,v])=>fn(snap(v,k))),
   };
-  if (window.ready) send();
-  else (window.pending ??= []).push(send);
-  return ()=>{};
-
 }
-export async function runTransaction(db,cb){
-  window.writes=[];
-  await cb({
-    get:async()=>({data:()=>({stock:3,unitsSold:4,price:25})}),
-    update:(path,v)=>writes.push([path,v]),
-    set:(path,v)=>writes.push([path,v])
-  });
+const ledger={
+  products:{
+    p0:{name:'Milk',stock:3,price:25,unitsSold:4,category:'Dairy',emoji:'<b>test</b>'},
+    p1:{name:'Bread',stock:12,price:20,unitsSold:20,category:'Food'},
+  },
+  customers:{c1:{name:'Rita',phone:'',due:22}},
+};
+export function onValue(path,cb) {
+  window.activePath=path;
+  const send=()=>{
+    if(path==='users/newShop') return cb(snap(null));
+    if(path==='users/prepaid') return cb(snap({plan:'paid'}));
+    const isA=path==='users/ownerA';
+    cb(snap({
+      info:{shop:'Test Store',name:'Test Owner',ownerPhone:'9876543210'},
+      plan:isA?'paid':'free',
+      data:isA?ledger:{}
+    }));
+  };
+  if(window.ready) send();
+  else (window.pending ??= []).push(send);
+  return ()=>{(window.stopped ??= []).push(path)};
+}
+export async function runTransaction(path,cb,options) {
+  const data=structuredClone(ledger);
+  if(window.soldOut) data.products.p0.stock=0;
+  const result=cb(data);
+  window.sale=[path,result,options];
+  return {committed: result !== undefined};
 }
 """
 with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
@@ -77,7 +90,7 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     page.set_default_timeout(6000)
     def sdk(route):
         script={"firebase-app.js":"export function initializeApp(){return {}}",
-                "firebase-auth.js":AUTH,"firebase-firestore.js":STORE}[route.request.url.split("/")[-1]]
+                "firebase-auth.js":AUTH,"firebase-database.js":STORE}[route.request.url.split("/")[-1]]
         route.fulfill(body=script,content_type='application/javascript',headers={'Access-Control-Allow-Origin':URL.rstrip('/')})
     page.route("https://www.gstatic.com/firebasejs/*/*.js",sdk)
     saved={}
@@ -101,7 +114,8 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     expect(ui('#dashStats .skel').first).to_be_visible()
     page.evaluate("window.ready=true; pending.forEach(fn=>fn())")
     expect(ui('#productTable tbody tr')).to_have_count(2)
-    assert page.evaluate("window.persistence")
+    assert page.evaluate("window.activePath")=="users/ownerA"
+    expect(ui('#pPlan')).to_have_text('Paid')
     assert ui('#topList b').count()==0
     ui('[data-nav="products"]').click()
     ui('#globalSearch').fill('low stock')
@@ -118,22 +132,31 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     expect(ui('#saleTotalPreview')).to_have_text('₹50')
     ui('#saleConfirmBtn').click()
     expect(ui('#saleModalBg')).to_be_hidden()
-    writes=page.evaluate("writes")
-    assert writes[0]==['users/ownerA/products/p0',{'stock':1,'unitsSold':6}]
-    assert writes[1][0].startswith('users/ownerA/salesDays/') and writes[1][1]['amount']==50
+    path,ledger,options=page.evaluate("window.sale")
+    assert path=='users/ownerA/data' and options=={'applyLocally': False}
+    assert ledger['products']['p0']['stock']==1 and ledger['products']['p0']['unitsSold']==6
+    assert ledger['customers']['c1']['due']==22
+    day,=ledger['salesDays'].values()
+    assert day['amount']==50 and day['units']==2
+    assert page.evaluate("""async () => {
+       window.soldOut=true;
+       try {await window.__shopRecordSale(window.__getProducts()[0],1);return false;}
+       catch {return window.sale[1] === undefined;}
+       finally {window.soldOut=false;}
+    }""")
     ui('#productTable [onclick^="openRestockModal"]').first.click()
     ui('#restockQtyInput').fill('9')
     ui('#restockConfirmBtn').click()
-    assert page.evaluate('window.updated')==['users/ownerA/products/p0',{'stock':9}]
+    assert page.evaluate('window.updated')==['users/ownerA/data/products/p0',{'stock':{'.sv':{'increment':9}}}]
     ui('[data-nav="customers"]').click()
     expect(ui('#cTotal')).to_have_text('₹22')
     ui('#cName').fill('Vijay')
     ui('#cDue').fill('60')
     ui('#custForm button').click()
-    assert page.evaluate('window.added')==['users/ownerA/customers',{'name':'Vijay','phone':'','due':60}]
+    assert page.evaluate('window.added')==['users/ownerA/data/customers',{'name':'Vijay','phone':'','due':60}]
     page.once("dialog",lambda d:d.accept())
     ui('[data-paid]').click()
-    assert page.evaluate('window.updated')==['users/ownerA/customers/c1',{'due':0}]
+    assert page.evaluate('window.updated')==['users/ownerA/data/customers/c1',{'due':0}]
     ui('[data-nav="assistant"]').click()
     expect(ui('#keyStatus')).to_have_text('Add your key to ask')
     ui('#keyButton').click()
@@ -152,7 +175,17 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     ui('#removeKey').click()
     expect(ui('#keyModal')).to_be_hidden()
     assert not saved
+    ui('[data-nav="settings"]').click()
+    ui('#sShop').fill('Renamed shop')
+    ui('#setForm button').click()
+    path,changes=page.evaluate('window.updated')
+    assert path=='users/ownerA/info' and changes['shop']=='Renamed shop'
+    assert not {'plan','createdAt','mail','ownerPhone'} & changes.keys()
     page.evaluate("switchAccount('ownerB')")
+    assert page.evaluate("window.stopped")==['users/ownerA']
+    assert page.evaluate("window.activePath")=='users/ownerB'
+    expect(ui('#pPlan')).to_have_text('Free')
+    expect(ui('#sEmail')).to_have_value('ownerB@example.test')
     expect(ui('#productTable tbody tr[data-product-name]')).to_have_count(0)
     expect(ui('#messages > div')).to_have_count(1)
     expect(ui('#cList')).not_to_contain_text('Rita')
@@ -181,7 +214,21 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     ui('#obShop').fill('New shop')
     ui('#obAddress').fill('Test address')
     ui('#obForm button').first.click()
-    assert page.evaluate('window.profileWrite[0]')=='users/newShop/meta/profile'
+    path,account=page.evaluate('window.updated')
+    assert path=='users/newShop' and account['plan']=='free'
+    info=account['info']
+    assert info['mail']=='newShop@example.test' and info['name']=='Shreya' and info['shop']=='New shop'
+    assert info['createdAt']=={'.sv':'timestamp'} and info['ownerPhone']=='9000000000'
+    expect(ui('#gvOnboard')).to_be_hidden()
+    page.evaluate("switchAccount('prepaid')")
+    expect(ui('#gvOnboard')).to_be_visible()
+    ui('#obOwner').fill('Prepaid owner')
+    ui('#obMobile').fill('9876501234')
+    ui('#obShop').fill('Paid shop')
+    ui('#obAddress').fill('Test address')
+    ui('#obForm button').first.click()
+    path,info=page.evaluate('window.updated')
+    assert path=='users/prepaid/info' and 'plan' not in info
     expect(ui('#gvOnboard')).to_be_hidden()
     logout()
     ui('#emailToggle').click()

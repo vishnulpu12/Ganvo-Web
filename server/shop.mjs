@@ -43,7 +43,6 @@ const day = 86400000;
 function records(products, days) {
   const items = products
     .slice(0, 200)
-    .map((d) => d.data())
     .filter(
       (p) =>
         p &&
@@ -55,19 +54,18 @@ function records(products, days) {
         quantity(p.stock) &&
         quantity(p.unitsSold),
     );
-  const sales = days.slice(0, 90).flatMap((doc) => {
-    const d = doc.data();
+  const sales = days.slice(0, 90).flatMap((d) => {
     if (
-      !/^\d{4}-\d{2}-\d{2}$/.test(doc.id) ||
-      !Number.isFinite(Date.parse(doc.id)) ||
-      date(Date.parse(doc.id)) !== doc.id ||
       !d ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(d.id) ||
+      !Number.isFinite(Date.parse(d.id)) ||
+      date(Date.parse(d.id)) !== d.id ||
       !numeric(d.amount) ||
       d.amount > 1e18 ||
       !quantity(d.units)
     )
       return [];
-    return [{ date: doc.id, amount: d.amount, units: d.units }];
+    return [{ date: d.id, amount: d.amount, units: d.units }];
   });
   return { items, sales };
 }

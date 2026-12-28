@@ -1,0 +1,131 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['info', 'plan'])",
+        "info": {
+          ".write": "auth != null && auth.uid === $uid && newData.exists()",
+          ".validate": "newData.hasChildren(['mail', 'name', 'shop', 'createdAt']) && (!data.child('ownerPhone').exists() || newData.child('ownerPhone').exists()) && (auth.token.phone_number == null || newData.child('ownerPhone').val() === auth.token.phone_number)",
+          "mail": {
+            ".validate": "newData.isString() && newData.val().length <= 254 && newData.val().matches(/^[^@ ]+@[^@ ]+[.][^@ ]+$/) && (auth.token.email != null ? newData.val() === auth.token.email : (!data.exists() || newData.val() === data.val()))"
+          },
+          "name": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+          },
+          "shop": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 150"
+          },
+          "ownerPhone": {
+            ".validate": "newData.isString() && newData.val().matches(/^[+]?[0-9]{10,15}$/) && (!data.exists() || newData.val() === data.val())"
+          },
+          "businessType": {
+            ".validate": "newData.isString() && newData.val().length <= 100"
+          },
+          "address": {
+            ".validate": "newData.isString() && newData.val().length <= 500"
+          },
+          "city": {
+            ".validate": "newData.isString() && newData.val().length <= 100"
+          },
+          "lowStockLimit": {
+            ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 999"
+          },
+          "createdAt": {
+            ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : newData.val() === now)"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "plan": {
+          ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.val() === 'free'",
+          ".validate": "newData.val() === 'free' || newData.val() === 'paid'"
+        },
+        "data": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.hasChildren()",
+          "products": {
+            ".validate": "newData.hasChildren()",
+            "$id": {
+              ".validate": "newData.hasChildren(['name', 'price', 'stock', 'unitsSold'])",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 99"
+              },
+              "category": {
+                ".validate": "newData.isString() && newData.val().length <= 99"
+              },
+              "emoji": {
+                ".validate": "newData.isString() && newData.val().length <= 24"
+              },
+              "price": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000"
+              },
+              "stock": {
+                ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 1000000000"
+              },
+              "unitsSold": {
+                ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 1000000000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "salesDays": {
+            ".validate": "newData.hasChildren()",
+            "$day": {
+              ".validate": "$day.matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) && newData.hasChildren(['date', 'amount', 'units'])",
+              "date": {
+                ".validate": "newData.val() === $day"
+              },
+              "amount": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9007199254740991"
+              },
+              "units": {
+                ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 9007199254740991"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "customers": {
+            ".validate": "newData.hasChildren()",
+            "$id": {
+              ".validate": "newData.hasChildren(['name', 'due'])",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 99"
+              },
+              "phone": {
+                ".validate": "newData.isString() && newData.val().length <= 24"
+              },
+              "due": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "userApiKeys": {
+      ".read": false,
+      ".write": false
+    },
+    "rateLimits": {
+      ".read": false,
+      ".write": false
+    }
+  }
+}

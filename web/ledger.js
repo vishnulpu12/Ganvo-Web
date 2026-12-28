@@ -605,7 +605,7 @@ async function addProduct() {
       stock: Math.max(0, +document.getElementById("newStock").value || 0),
       unitsSold: 0,
     };
-    await window.__fsAddProduct(p);
+    await window.__shopAddProduct(p);
     if (signal.aborted) return;
     closeModal();
     ["newName", "newPrice", "newStock"].forEach((id) => (document.getElementById(id).value = ""));
@@ -678,7 +678,7 @@ async function confirmRecordSale() {
   const signal = window.shopSignal;
   try {
     const amount = qty * p.price;
-    await window.__fsRecordSale(p, qty);
+    await window.__shopRecordSale(p, qty);
     if (signal.aborted) return;
     closeSaleModal();
     showToast(`Logged +₹${amount.toLocaleString("en-IN")} (${qty} × ${p.name})`);
@@ -719,7 +719,7 @@ async function confirmRestock() {
   btn.disabled = true;
   const signal = window.shopSignal;
   try {
-    await window.__fsRestock(p, addQty);
+    await window.__shopRestock(p, addQty);
     if (signal.aborted) return;
     closeRestockModal();
     showToast(`Added +${addQty} units to ${p.name}.`);
@@ -752,7 +752,7 @@ async function confirmDeleteProduct() {
   btn.disabled = true;
   const signal = window.shopSignal;
   try {
-    await window.__fsDeleteProduct(activeDeleteProductId);
+    await window.__shopDeleteProduct(activeDeleteProductId);
     if (signal.aborted) return;
     closeDeleteModal();
     if (p) showToast(`Removed ${p.name}.`);
