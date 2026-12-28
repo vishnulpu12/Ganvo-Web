@@ -26,6 +26,7 @@ export class RecaptchaVerifier { clear(){} }
 export async function signInWithPopup(){window.switchAccount("ownerB");}
 export async function signInWithPhoneNumber(_,phone){
   window.phone=phone;
+  if(window.failPhone)throw {code:window.failPhone};
   return {confirm:async()=>window.switchAccount("ownerB")};
 }
 """
@@ -60,7 +61,7 @@ export function onValue(path,cb) {
     cb(snap({
       info:{shop:'Test Store',name:'Test Owner',ownerPhone:'9876543210'},
       plan:isA?'paid':'free',
-      data:isA?ledger:{}
+      data:isA?{...ledger,salesDays:{"2021-02-01":{date:"2021-02-01",units:3,amount:222},"2026-02-01":{date:"2026-02-01",units:1,amount:77}}}:{}
     }));
   };
   if(window.ready) send();
@@ -93,20 +94,28 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
                 "firebase-auth.js":AUTH,"firebase-database.js":STORE}[route.request.url.split("/")[-1]]
         route.fulfill(body=script,content_type='application/javascript',headers={'Access-Control-Allow-Origin':URL.rstrip('/')})
     page.route("https://www.gstatic.com/firebasejs/*/*.js",sdk)
-    saved={}
-    api_key=secrets.token_hex(20)
+    paid={'ownerA':5}
+    asks=[]
+    packs=[{"id":"trial","label":"1-day trial","amount":100,"credits":1},{"id":"month","label":"1 month","amount":9900,"credits":100},{"id":"year","label":"1 year","amount":100000,"credits":1200}]
     def function(route):
         req=route.request
         uid=req.headers["authorization"].split()[1]
         data=req.post_data_json
+        if data.get("action")=="createOrder":
+            assert data=={"action":"createOrder","pack":"trial"}
+            return route.fulfill(json={"orderId":"order_test","amount":100,"currency":"INR","keyId":"rzp_test"})
+        if data.get("action")=="confirmOrder":
+            assert data["orderId"]=="order_test" and data["paymentId"]=="pay_test"
+            paid[uid]=1
         if "question" in data:
-            assert data=={"question":"What should I restock?"} and saved[uid]==api_key
-            return route.fulfill(json={"answer":"Check Milk. <b>restock</b>"})
-        if data["action"]=="saveKey":
-            saved[uid]=data["apiKey"]
-        if data["action"]=="removeKey":
-            saved.pop(uid)
-        route.fulfill(json={"hasKey":uid in saved})
+            assert data=={"question":"What should I restock?"} and paid.get(uid)
+            asks.append(uid)
+            paid[uid]-=1
+        balance=paid.get(uid,0)
+        route.fulfill(json={"paid":uid in paid,"credits":balance,"current":[{"credits":balance,"expiresAt":2100000000000}] if balance else [],"plans":packs,"trialUsed":False,"ready":True,"checkout":True,"answer":"Check Milk. <b>restock</b>"})
+    def checkout(route):
+        route.fulfill(body="""window.Razorpay=class {constructor(options){this.o=options} open(){this.o.handler({razorpay_payment_id:'pay_test',razorpay_signature:'test'})}}""",content_type="application/javascript")
+    page.route("https://checkout.razorpay.com/v1/checkout.js",checkout)
     page.route("**/.netlify/functions/ask-ai",function)
     page.emulate_media(reduced_motion='reduce')
     page.goto(URL,wait_until='domcontentloaded')
@@ -117,12 +126,29 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     assert page.evaluate("window.activePath")=="users/ownerA"
     expect(ui('#pPlan')).to_have_text('Paid')
     assert ui('#topList b').count()==0
+    expect(ui('#productsSearch')).to_be_hidden()
+    ui('[data-nav="sales"]').click()
+    ui('#historyYear').select_option('2021')
+    expect(ui('#historySummary')).to_contain_text("₹222")
+    expect(ui('#historyRows tr')).to_have_count(1)
+    ui('#historyFrom').fill('2022-01-01')
+    expect(ui('#historySummary')).to_contain_text("end date")
+    ui('#historyReset').click()
+    expect(ui('#historySummary')).to_contain_text('₹299')
     ui('[data-nav="products"]').click()
-    ui('#globalSearch').fill('low stock')
+    ui('#productsSearch').fill('low stock')
     expect(ui('#productTable tbody tr:visible')).to_have_count(0)
-    ui('#globalSearch').fill('milk')
+    ui('#productsSearch').fill('milk')
     expect(ui('#productTable tbody tr:visible')).to_have_count(1)
-    ui('#searchClearBtn').click()
+    ui('[data-nav="inventory"]').click()
+    expect(ui('#productsSearch')).to_have_value('')
+    ui('#inventorySearch').fill('bread')
+    expect(ui('#invBody tr:visible')).to_have_count(1)
+    expect(ui('#invBody tr:visible')).to_contain_text('Bread')
+    ui('[data-nav="products"]').click()
+    expect(ui('#inventorySearch')).to_have_value('')
+    ui('#productsSearch').fill('milk')
+    ui('#productsClear').click()
     expect(ui('#productTable tbody tr:visible')).to_have_count(2)
     ui('#productTable [onclick^="recordSale"]').first.click()
     for qty in ('0','1.5','4'):
@@ -158,24 +184,24 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     ui('[data-paid]').click()
     assert page.evaluate('window.updated')==['users/ownerA/data/customers/c1',{'due':0}]
     ui('[data-nav="assistant"]').click()
-    expect(ui('#keyStatus')).to_have_text('Add your key to ask')
-    ui('#keyButton').click()
-    ui('#geminiKey').fill(api_key)
-    ui('#saveKey').click()
-    expect(ui('#keyModal')).to_be_hidden()
-    expect(ui('#geminiKey')).to_have_value("")
-    assert api_key not in page.evaluate("JSON.stringify([localStorage,sessionStorage])")
+    expect(ui('#creditStatus')).to_have_text('5 credits left')
+    ui('[onclick*="restock"]').last.click()
+    expect(ui('.msg-bubble').last).to_contain_text('Milk')
+    assert not asks
     ui('#chatInput').fill('What should I restock?')
     ui('#chatSendBtn').click()
     expect(ui('.msg-bubble').last).to_have_text("Check Milk. <b>restock</b>")
     assert ui('.msg-bubble b').count()==0
     page.set_viewport_size({"width":390,"height":825})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    ui('#keyButton').click()
-    ui('#removeKey').click()
-    expect(ui('#keyModal')).to_be_hidden()
-    assert not saved
+    expect(ui('#creditStatus')).to_have_text('4 credits left')
+    assert asks==['ownerA']
     ui('[data-nav="settings"]').click()
+    ui('#sCity').fill('l')
+    expect(ui('#districtList option')).to_have_count(0)
+    ui('#sCity').fill('lu')
+    expect(ui('#districtList option[value="Ludhiana, Punjab"]')).to_have_count(1)
+    ui('#sCity').fill('Ludhiana, Punjab')
     ui('#sShop').fill('Renamed shop')
     ui('#setForm button').click()
     path,changes=page.evaluate('window.updated')
@@ -189,6 +215,25 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     expect(ui('#productTable tbody tr[data-product-name]')).to_have_count(0)
     expect(ui('#messages > div')).to_have_count(1)
     expect(ui('#cList')).not_to_contain_text('Rita')
+    ui('[data-mnav="assistant"]').click()
+    expect(ui('#chatInput')).to_be_hidden()
+    ui('[onclick*="today"]').last.click()
+    expect(ui('.msg-bubble').last).to_contain_text("No sales")
+    assert asks==['ownerA']
+    ui('#ganvoAI').click()
+    expect(ui('#packList button')).to_have_count(3)
+    expect(ui('[data-pack="trial"]')).to_contain_text('1 credit')
+    expect(ui('[data-pack="month"]')).to_contain_text('100 credits')
+    expect(ui('[data-pack="year"]')).to_contain_text('1,200 credits')
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    ui('[data-pack="trial"]').click()
+    expect(ui('#paymentStatus')).to_contain_text('Payment confirmed')
+    ui('#openAssistant').click()
+    expect(ui('#chatInput')).to_be_visible()
+    ui('#chatInput').fill('What should I restock?')
+    ui('#chatSendBtn').click()
+    expect(ui('#chatInput')).to_be_hidden()
+    expect(ui('#unlockChat')).to_be_visible()
     def logout():
         ui('[data-nav="settings"]').click()
         ui('#settings [onclick="logoutUser()"]').click()
@@ -197,11 +242,26 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     ui('#gvGoogle').click()
     expect(ui('#appRoot')).to_be_visible()
     logout()
-    ui('#gvNum').fill("9000000000")
+    expect(ui('#signupTab')).to_have_text('Sign up')
+    expect(ui('text=Try Demo Dukan')).to_have_count(0)
+    assert page.evaluate('typeof window.enterDemoMode')=='undefined'
+    ui('#gvNum').fill("123")
+    ui('#gvSend').click()
+    expect(ui('#gvAuthMsg')).to_contain_text('10-digit')
+    page.evaluate('window.failPhone="auth/captcha-check-failed"')
+    ui('#gvNum').fill("+91 90000-00000")
+    ui('#gvSend').click()
+    expect(ui('#gvAuthMsg')).to_contain_text("auth/captcha-check-failed")
+    page.evaluate('window.failPhone="auth/operation-not-allowed"')
+    ui('#gvSend').click()
+    expect(ui('#gvAuthMsg')).to_contain_text('Firebase Phone provider')
+    page.evaluate('window.failPhone=false')
+    ui('#signupTab').click()
     ui('#gvSend').click()
     assert page.evaluate('window.phone')=='+919000000000'
     ui('#gvOtp').fill('123456')
-    ui('#gvOtpForm button').click()
+    expect(ui('#gvResend')).to_be_disabled()
+    ui('#gvOtpForm button').first.click()
     logout()
     ui('#signupTab').click()
     ui('#emailToggle').click()
@@ -237,47 +297,6 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     ui('#authSubmit').click()
     expect(ui('#productTable tbody tr')).to_have_count(2)
     logout()
-    ui('[onclick="enterDemoMode()"]').click()
-    expect(ui('#productTable tbody tr')).to_have_count(6)
-    ui('[data-mnav="products"]').click()
-    assert page.evaluate("document.querySelector('#productTable').clientWidth < innerWidth")
-    ui('#products [onclick="openModal()"]').click()
-    ui('#newName').fill('Demo Rice')
-    ui('#newPrice').fill('50')
-    ui('#newStock').fill('20')
-    ui('#addProdSubmitBtn').click()
-    row=ui('#productTable tr[data-product-name="demo rice"]')
-    row.locator('[onclick^="recordSale"]').click()
-    ui('#saleQtyInput').fill('3')
-    ui('#saleConfirmBtn').click()
-    expect(row.locator('td').nth(3)).to_have_text('17')
-    row.locator('[onclick^="openRestockModal"]').click()
-    ui('#restockConfirmBtn').click()
-    expect(row.locator('td').nth(3)).to_have_text('27')
-    row.locator('[onclick^="openDeleteModal"]').click()
-    ui('#deleteConfirmBtn').click()
-    expect(row).to_have_count(0)
-    ui('[data-mnav="customers"]').click()
-    ui('#cName').fill('Demo entry')
-    ui('#cDue').fill('200')
-    ui('#custForm button').click()
-    expect(ui('#cTotal')).to_have_text('₹200')
-    ui('[data-nav="settings"]').click()
-    ui('#sLimit').fill('3')
-    ui('#setForm button').click()
-    expect(ui('#pLow')).to_have_text('0')
-    ui('[data-mnav="reports"]').click()
-    expect(ui('#rStats')).to_contain_text('64,870')  # ₹64,720 starting balance plus 3 units at ₹50
-    ui('#reports button').click()
-    expect(ui('#keyButton')).to_be_hidden()
-    ui('#chatInput').fill("What should I restock?")
-    ui('#chatSendBtn').click()
-    expect(ui('.msg-bubble').last).to_contain_text('No SKUs')
-    ui('#chatInput').fill("Tell me a joke")
-    ui('#chatSendBtn').click()
-    expect(ui('.msg-bubble').last).to_contain_text('Ask about your dukan')
-    logout()
-    expect(ui('#cList')).not_to_contain_text('Demo entry')
     assert not errors, errors
-    print("PASS: account switching, authentication flows, onboarding, search, sales, restocking, customer credit, personal keys, safe chat, mobile demo and reports")
+    print("PASS: account switching, phone errors and retry, signup, history, search, districts, sales, stock, credit, Quick Queries, prepaid chat and mobile checkout")
     browser.close()

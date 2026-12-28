@@ -15,6 +15,7 @@
     <script type="module" src="./app.js"></script>
   </head>
   <body class="min-h-screen flex flex-col border-t-[3px] border-terracotta">
+    <datalist id="districtList"></datalist>
     <select id="businessType" hidden aria-hidden="true">
       <option>Kirana / Grocery</option>
       <option>General Retail</option>
@@ -68,6 +69,10 @@
             required
             class="mt-1.5 w-full h-11 px-3 text-sm bg-surface border border-rule rounded-lg outline-none focus:border-terracotta read-only:bg-paper !h-24 py-2"
           ></textarea>
+        </label>
+        <label class="block text-[13px] font-medium">City or area
+          <input id="obCity" type="text" maxlength="100" autocomplete="off" list="districtList" placeholder="Type 2 letters for districts"
+            class="mt-1.5 w-full h-11 px-3 text-sm bg-surface border border-rule rounded-lg outline-none focus:border-terracotta" />
         </label>
         <p id="obMsg" role="alert" class="text-sm text-crimson-ink"></p>
         <button class="w-full h-11 rounded-lg bg-terracotta text-white text-sm font-semibold disabled:opacity-60">Finish setup</button>
@@ -266,7 +271,7 @@
                 onclick="setAuthMode('signup')"
                 class="py-1.5 text-xs font-medium rounded-md text-ink-secondary hover:text-ink transition-all"
               >
-                New Dukan
+                Sign up
               </button>
             </div>
 
@@ -278,14 +283,15 @@
                     autocomplete="tel-national"
                     type="tel"
                     inputmode="numeric"
-                    pattern="[0-9]{10}"
-                    maxlength="10"
+                    placeholder="10-digit mobile number"
+                    maxlength="22"
                     required
                     class="mt-1.5 w-full h-11 px-3 text-sm bg-surface border border-rule rounded-lg outline-none focus:border-terracotta read-only:bg-paper" /></label
                 ><button id="gvSend" class="w-full h-11 rounded-lg bg-terracotta text-white text-sm font-semibold disabled:opacity-60">
-                  Next
+                  Send OTP
                 </button>
               </form>
+              <p id="gvPhoneStatus" role="status" class="text-xs text-emerald-ink"></p>
               <form id="gvOtpForm" class="hidden space-y-2.5">
                 <label class="block text-[13px] font-medium"
                   >Enter the 6-digit OTP<input
@@ -297,10 +303,12 @@
                     required
                     class="mt-1.5 w-full h-11 px-3 text-sm bg-surface border border-rule rounded-lg outline-none focus:border-terracotta read-only:bg-paper" /></label
                 ><button class="w-full h-11 rounded-lg bg-terracotta text-white text-sm font-semibold disabled:opacity-60">
-                  Confirm
+                  Verify OTP
                 </button>
+                <button type="button" id="gvResend" class="text-xs text-terracotta font-semibold disabled:text-ink-muted">Resend OTP</button>
               </form>
               <div id="gvCaptcha"></div>
+              <p id="gvAuthMsg" role="alert" class="text-sm text-crimson-ink"></p>
               <button
                 type="button"
                 id="gvGoogle"
@@ -339,29 +347,9 @@
                 /></label>
                 <button class="w-full h-11 rounded-lg bg-terracotta text-white text-sm font-semibold" id="authSubmit">Log in</button>
               </form>
-              <p id="gvAuthMsg" role="alert" class="text-sm text-crimson-ink"></p>
             </div>
 
-            <div class="relative my-5">
-              <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-rule"></div></div>
-              <div class="relative flex justify-center text-[11px]">
-                <span class="bg-surface px-2.5 text-ink-muted font-mono uppercase">or preview</span>
-              </div>
-            </div>
 
-            <button
-              type="button"
-              onclick="enterDemoMode()"
-              class="w-full py-2.5 px-4 rounded-lg bg-paper hover:bg-terracotta-tint text-ink hover:text-terracotta border border-rule hover:border-terracotta-border font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
-            >
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="16" y1="13" x2="8" y2="13" />
-                <line x1="16" y1="17" x2="8" y2="17" />
-              </svg>
-              <span>Try Demo Dukan (No Login Needed)</span>
-            </button>
           </div>
         </div>
       </div>
@@ -389,11 +377,7 @@
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
                 <span class="font-display font-bold text-lg tracking-tight text-ink">Ganvo</span>
-                <span
-                  id="demoPill"
-                  class="hidden font-mono text-[9px] font-semibold px-1.5 py-0.5 rounded bg-ochre-tint text-ochre-ink border border-ochre-border"
-                  >DEMO</span
-                >
+
               </div>
               <span class="font-mono text-[9px] font-semibold tracking-widest uppercase text-ink-muted block">SHUBH HISAB</span>
             </div>
@@ -573,49 +557,12 @@
             <span class="font-display font-bold text-base text-ink">Ganvo</span>
           </div>
 
-          <!-- Product Name Search Input -->
-          <div class="relative flex-1 max-w-md">
-            <svg
-              class="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.75"
-              viewBox="0 0 24 24"
-            >
-              <circle cx="11" cy="11" r="8" />
-              <path d="m21 21-4.3-4.3" />
-            </svg>
-            <input
-              id="globalSearch"
-              aria-label="Filter ledger by product name"
-              type="text"
-              placeholder="Filter ledger by product name..."
-              oninput="filterTable()"
-              class="w-full pl-9 pr-8 py-1.5 text-xs sm:text-sm bg-paper border border-rule rounded-lg focus:bg-surface focus:border-terracotta outline-none transition"
-            />
-            <button
-              type="button"
-              id="searchClearBtn"
-              onclick="clearSearch()"
-              aria-label="Clear search"
-              class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded text-ink-muted hover:bg-rule-subtle hover:text-ink flex items-center justify-center"
-            >
-              <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
-          </div>
-
+          <span id="istDateBadge" class="hidden md:block text-sm text-ink-secondary">IST</span>
           <!-- Right Date Pill & Primary Action -->
           <div class="flex items-center gap-2.5 shrink-0">
-            <div class="hidden">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-ink"></span>
-              <span id="istDateBadge" class="font-mono text-[11px] font-medium tabular">IST</span>
-            </div>
             <button
               type="button"
-              onclick="showPage('assistant')"
+              onclick="openPlans()" id="ganvoAI"
               aria-label="Get Ganvo AI"
               title="Get Ganvo AI"
               class="h-8 px-2.5 flex items-center gap-1.5 rounded-lg bg-terracotta text-white text-xs font-semibold"
@@ -772,6 +719,40 @@
               </button>
             </div>
 
+          <div class="relative max-w-md">
+            <svg
+              class="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              viewBox="0 0 24 24"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <input
+              id="productsSearch"
+              aria-label="Search products for billing"
+              type="search" autocomplete="off"
+              placeholder="Search products for billing..."
+              oninput="filterTable('products')"
+              class="w-full pl-9 pr-8 py-1.5 text-xs sm:text-sm bg-paper border border-rule rounded-lg focus:bg-surface focus:border-terracotta outline-none transition"
+            />
+            <button
+              type="button"
+              id="productsClear"
+              onclick="clearSearch('products')"
+              aria-label="Clear search"
+              class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded text-ink-muted hover:bg-rule-subtle hover:text-ink flex items-center justify-center"
+            >
+              <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+
+            <p id="productsEmpty" role="status" class="hidden text-sm text-ink-secondary">No matching products. Try another name.</p>
             <div class="bg-surface border border-rule rounded-xl shadow-hairline overflow-hidden">
               <div class="overflow-x-auto">
                 <table id="productTable" class="w-full text-left border-collapse min-w-[740px]">
@@ -804,6 +785,38 @@
             </div>
 
             <div id="salesStats" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"></div>
+
+            <div class="bg-surface border border-rule rounded-xl shadow-hairline">
+              <div class="p-4 sm:p-5 space-y-4">
+                <div class="flex justify-between items-center gap-2">
+                  <h3 class="font-display font-bold text-base">Sales history</h3>
+                  <button type="button" id="historyReset" class="text-xs font-semibold text-terracotta">All dates</button>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs font-medium">
+                  <label class="col-span-2 sm:col-span-1">Year
+                    <select id="historyYear" class="block bg-paper border border-rule px-2 mt-1 h-10 rounded-lg w-full"></select>
+                  </label>
+                  <label>From
+                    <input type="date" id="historyFrom" class="block bg-paper border border-rule px-2 mt-1 h-10 rounded-lg w-full" />
+                  </label>
+                  <label>To
+                    <input type="date" id="historyTo" class="block bg-paper border border-rule px-2 mt-1 h-10 rounded-lg w-full" />
+                  </label>
+                </div>
+                <p id="historySummary" role="status" class="text-sm font-medium text-emerald-ink"></p>
+              </div>
+              <table class="w-full text-xs sm:text-sm tabular">
+                <thead class="bg-paper text-ink-secondary text-xs">
+                  <tr><th class="py-3 px-4 text-left">Date (IST)</th><th>Units</th><th class="text-right px-4">Revenue</th></tr>
+                </thead>
+                <tbody id="historyRows" class="divide-y divide-rule"></tbody>
+              </table>
+              <div class="flex justify-between items-center gap-1 text-xs p-4 border-t border-rule">
+                <button id="historyPrev" class="px-3 py-2 rounded-lg border border-rule font-semibold">Previous</button>
+                <span id="historyPage"></span>
+                <button id="historyNext" class="px-3 py-2 rounded-lg border border-rule font-semibold">Next</button>
+              </div>
+            </div>
 
             <div class="bg-surface border border-rule rounded-xl p-5 sm:p-6 shadow-hairline">
               <div class="flex items-center justify-between mb-5">
@@ -845,6 +858,40 @@
 
             <div id="invStats" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"></div>
 
+          <div class="relative max-w-md">
+            <svg
+              class="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              viewBox="0 0 24 24"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <input
+              id="inventorySearch"
+              aria-label="Search stock by product name"
+              type="search" autocomplete="off"
+              placeholder="Search stock by product name..."
+              oninput="filterTable('inventory')"
+              class="w-full pl-9 pr-8 py-1.5 text-xs sm:text-sm bg-paper border border-rule rounded-lg focus:bg-surface focus:border-terracotta outline-none transition"
+            />
+            <button
+              type="button"
+              id="inventoryClear"
+              onclick="clearSearch('inventory')"
+              aria-label="Clear search"
+              class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded text-ink-muted hover:bg-rule-subtle hover:text-ink flex items-center justify-center"
+            >
+              <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+
+            <p id="inventoryEmpty" role="status" class="hidden text-sm text-ink-secondary">No matching products. Try another name.</p>
             <div class="bg-surface border border-rule rounded-xl shadow-hairline overflow-hidden">
               <div class="px-5 py-4 border-b border-rule">
                 <h3 class="font-display font-bold text-sm sm:text-base text-ink">Inventory Audit &amp; Reorder Guidance</h3>
@@ -896,17 +943,17 @@
                       <h3 class="font-display font-bold text-sm text-ink">Ganvo Sahayak</h3>
                       <div class="flex items-center gap-1.5 font-mono text-[10px] text-emerald-ink mt-0.5">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-ink"></span>
-                        <span id="keyStatus" aria-live="polite">LIVE LEDGER</span>
+                        <span id="creditStatus" aria-live="polite">Free Quick Queries</span>
                       </div>
                     </div>
                   </div>
                   <button
                     type="button"
-                    id="keyButton"
-                    onclick="openKey()"
+                    id="planButton"
+                    onclick="openPlans()"
                     class="shrink-0 font-semibold text-xs text-terracotta rounded-lg px-3 py-2 border border-terracotta-border hover:bg-terracotta-tint"
                   >
-                    Gemini key
+                    AI plans
                   </button>
                 </div>
 
@@ -921,14 +968,14 @@
                     <div
                       class="bg-surface border border-rule rounded-xl rounded-tl-none px-4 py-3 text-xs sm:text-sm text-ink leading-relaxed shadow-hairline"
                     >
-                      Namaste. I am <strong>Ganvo Sahayak</strong>, your counter ledger assistant. Ask about daily bikri, fast-moving
-                      SKUs, slow-moving stock, or what to order from your distributor today.
+                      Namaste. Choose a free <strong>Quick Query</strong> for an instant shop report. With Ganvo AI, you can also ask your own questions about sales, products and stock.
                     </div>
                   </div>
                 </div>
 
                 <!-- Input Bar -->
-                <div class="p-3.5 border-t border-rule bg-surface flex items-center gap-2.5">
+                <button id="unlockChat" onclick="openPlans()" class="p-4 border-t border-rule text-terracotta bg-terracotta-tint font-semibold text-sm">Unlock chat with Ganvo AI</button>
+                <div id="chatBar" class="hidden p-3.5 border-t border-rule bg-surface flex items-center gap-2.5">
                   <input
                     id="chatInput"
                     maxlength="2000"
@@ -961,7 +1008,7 @@
                   <h4 class="font-mono text-[10px] font-semibold uppercase tracking-widest text-ink-muted mb-3">Quick Queries</h4>
                   <div class="space-y-2">
                     <button
-                      onclick="ask('Which product sells the most?')"
+                      onclick="quickQuery('top')"
                       class="w-full text-left p-3 rounded-lg bg-paper hover:bg-terracotta-tint border border-rule hover:border-terracotta-border text-xs font-medium text-ink hover:text-terracotta transition-colors flex items-center gap-2.5"
                     >
                       <svg
@@ -977,7 +1024,7 @@
                       <span>Which product sells the most?</span>
                     </button>
                     <button
-                      onclick="ask('What should I restock today?')"
+                      onclick="quickQuery('restock')"
                       class="w-full text-left p-3 rounded-lg bg-paper hover:bg-terracotta-tint border border-rule hover:border-terracotta-border text-xs font-medium text-ink hover:text-terracotta transition-colors flex items-center gap-2.5"
                     >
                       <svg
@@ -996,7 +1043,7 @@
                       <span>What should I restock today?</span>
                     </button>
                     <button
-                      onclick="ask('Which products are not selling well?')"
+                      onclick="quickQuery('slow')"
                       class="w-full text-left p-3 rounded-lg bg-paper hover:bg-terracotta-tint border border-rule hover:border-terracotta-border text-xs font-medium text-ink hover:text-terracotta transition-colors flex items-center gap-2.5"
                     >
                       <svg
@@ -1012,7 +1059,7 @@
                       <span>Which items are slow-moving?</span>
                     </button>
                     <button
-                      onclick="ask('Give me today’s business summary')"
+                      onclick="quickQuery('today')"
                       class="w-full text-left p-3 rounded-lg bg-paper hover:bg-terracotta-tint border border-rule hover:border-terracotta-border text-xs font-medium text-ink hover:text-terracotta transition-colors flex items-center gap-2.5"
                     >
                       <svg
@@ -1129,7 +1176,7 @@
                     ></select></label
                   ><label class="block text-[13px] font-medium"
                     >City or area<input
-                      id="sCity" maxlength="100"
+                      id="sCity" maxlength="100" autocomplete="off" list="districtList" placeholder="Type 2 letters for districts"
                       type="text"
                       class="mt-1 w-full h-10 px-3 text-sm bg-surface border border-rule rounded-lg outline-none focus:border-terracotta focus:ring-2 focus:ring-terracotta-tint read-only:bg-paper read-only:text-ink-secondary"
                   /></label>
@@ -1205,8 +1252,7 @@
                   </button>
                   <div id="helpBox" class="hidden mt-3 text-sm">
                     <p>
-                      Open Products &amp; Billing to record a sale or add stock. Use Ganvo Sahayak for shop reports and to manage your
-                      personal Gemini key. In demo mode, all changes are temporary.
+                      Open Products &amp; Billing to record a sale or add stock. Use Quick Queries for free shop reports. Open Ganvo AI to unlock custom questions.
                     </p>
                   </div>
                   <button
@@ -1583,58 +1629,28 @@
       </div>
     </div>
 
-    <div
-      id="keyModal"
-      class="modal-backdrop fixed inset-0 z-50 bg-ink/40 backdrop-blur-[1px] flex items-center justify-center p-4"
-      onclick="if(event.target===this)closeKey()"
-    >
-      <form
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="keyTitle"
-        class="modal-card w-full max-w-md bg-surface border border-rule rounded-xl p-6 shadow-sheet space-y-4"
-        autocomplete="off"
-        onsubmit="event.preventDefault();changeKey('saveKey')"
-      >
-        <h3 id="keyTitle" class="font-display font-bold text-base pb-3 border-b border-rule">Your Gemini API key</h3>
-        <p class="text-xs text-ink-secondary leading-relaxed">
-          Use a dedicated key from
-          <a
-            href="https://aistudio.google.com/apikey"
-            class="text-terracotta font-semibold underline"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Google AI Studio</a
-          >
-          restricted to the Generative Language API. Usage counts against your Google quota.
-        </p>
-        <label class="block font-mono text-[11px] font-semibold uppercase text-ink-secondary"
-          >Gemini API key
-          <input
-            id="geminiKey"
-            type="password"
-            autocomplete="new-password"
-            spellcheck="false"
-            minlength="20"
-            maxlength="160"
-            required
-            placeholder="Paste your key"
-            class="mt-1.5 w-full px-3 py-2 text-sm font-sans bg-paper border border-rule rounded-lg focus:border-terracotta outline-none"
-          />
-        </label>
-        <p class="text-xs text-ink-secondary leading-relaxed">
-          Ganvo encrypts your key. Gemini receives the question and up to 200 product names. Reports cover up to 90 recorded sales days.
-          Never paste your key into chat.
-        </p>
-        <p role="alert" id="keyError" class="text-xs text-crimson-ink"></p>
-        <div class="flex flex-wrap justify-end gap-2 pt-4 border-t border-rule text-xs font-semibold">
-          <button type="button" class="mr-auto text-crimson-ink" id="removeKey" hidden onclick="changeKey('removeKey')">
-            Remove key
-          </button>
-          <button type="button" class="px-3 py-2 border border-rule rounded-lg" onclick="closeKey()">Cancel</button>
-          <button class="px-3 py-2 bg-terracotta text-white rounded-lg" id="saveKey">Save key</button>
+    <dialog id="planModal" aria-labelledby="planTitle"
+      class="p-0 mx-auto my-auto rounded-xl bg-surface shadow-sheet border border-rule text-ink w-[min(92vw,460px)] backdrop:bg-ink/40">
+      <div class="p-5 sm:p-6 space-y-4">
+        <div class="flex justify-between items-center">
+          <h2 id="planTitle" class="font-display font-bold text-xl">Ganvo AI</h2>
+          <button type="button" onclick="document.getElementById('planModal').close()" aria-label="Close plans"
+            class="text-xl px-2 rounded-lg hover:bg-paper">×</button>
         </div>
-      </form>
-    </div>
+        <p class="text-sm text-ink-secondary">Ask custom questions about your shop. Each successful report costs one credit. Quick Queries are always free.</p>
+        <div class="rounded-lg p-3 bg-paper text-sm">
+          <div class="flex justify-between items-center">
+            <strong id="planBalance" class="text-emerald-ink"></strong>
+            <button id="refreshPlans" class="text-xs text-terracotta font-semibold">Refresh</button>
+          </div>
+          <div id="planExpiry" class="text-xs text-ink-secondary space-y-1"></div>
+        </div>
+        <div id="packList" class="space-y-2"></div>
+        <p id="paymentStatus" role="status" class="text-xs text-ink-secondary"></p>
+        <p class="text-xs text-ink-secondary leading-relaxed">One-time payments in INR via Razorpay. Each pack starts when confirmed and expires separately. No automatic renewal.</p>
+        <p class="text-xs text-ink-secondary leading-relaxed">Custom chat sends your question and up to 200 product names to Gemini. Sales reports cover the latest 90 recorded days.</p>
+        <button id="openAssistant" class="w-full rounded-lg text-sm font-semibold py-3 bg-terracotta text-white">Open Sahayak</button>
+      </div>
+    </dialog>
   </body>
 </html>

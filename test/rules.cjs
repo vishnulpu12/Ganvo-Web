@@ -43,7 +43,19 @@ const profile = check(initial.update(uid, { info, plan: "free" }), true);
 const owner = check(profile.write(uid + "/data", ledger), true);
 check(owner.read(uid), true);
 check(owner.read(uid + "/data/customers/c1"), true);
-for (const path of ["/", "users", "users/B", "users/B/info", "userApiKeys/A", "rateLimits/A", "unknown"]) {
+for (const path of [
+  "/",
+  "users",
+  "users/B",
+  "users/B/info",
+  "userApiKeys/A",
+  "rateLimits/A",
+  "aiAccounts/A",
+  "aiAccounts/A/passes/order_A/remaining",
+  "aiOrders/order_A",
+  "checkoutLimits/A",
+  "unknown",
+]) {
   check(owner.read(path), false);
   check(owner.write(path, "bad"), false);
 }

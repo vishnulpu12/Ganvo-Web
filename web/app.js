@@ -43,7 +43,6 @@ const indiaDate = (offset = 0) =>
   new Date(Date.now() + 330 * 60000 + offset * 86400000).toISOString().slice(0, 10);
 let currentUser = null,
   plan = null,
-  demo = false,
   products = [],
   salesDays = {},
   customers = [],
@@ -58,72 +57,16 @@ window.__getProducts = () => products;
 window.__getSalesDays = () => salesDays;
 window.__isLoading = () => !loaded;
 
-function loadDemo() {
-  products = [
-    { id: "p1", name: "Aashirvaad Shudh Atta 5kg", category: "Grocery", price: 245, stock: 16, unitsSold: 64 },
-    { id: "p2", name: "Amul Taaza Milk 500ml", category: "Dairy", price: 28, stock: 5, unitsSold: 142 },
-    { id: "p3", name: "Parle-G Gold Biscuits", category: "Snacks", price: 20, stock: 34, unitsSold: 118 },
-    { id: "p4", name: "Fortune Sunlite Oil 1L", category: "Grocery", price: 145, stock: 4, unitsSold: 89 },
-    { id: "p5", name: "Tata Tea Premium 250g", category: "Beverages", price: 135, stock: 22, unitsSold: 76 },
-    {
-      id: "p6",
-      name: "Colgate Strong Teeth 200g",
-      category: "Personal Care",
-      price: 110,
-      stock: 28,
-      unitsSold: 9,
-    },
-  ];
-
-  const amounts = [6450, 7820, 6910, 9140, 8350, 11200, 14850];
-  amounts.forEach((amount, i) => {
-    const date = indiaDate(i - 6);
-    salesDays[date] = { date, amount, units: Math.round(amount / 48) };
-  });
-  loaded = true;
-  $("pPlan").textContent = "Demo";
-  applyProfile({
-    name: "Rajesh Sharma",
-    shop: "Sharma Kirana & General Store",
-    businessType: "Kirana / Grocery",
-    ownerPhone: "9876543210",
-    mail: "demo@example.com",
-  });
-  $("storageBannerText").textContent =
-    "Demo Counter Active — Sales, stock and customer entries stay in memory until you leave. Sahayak uses sample data.";
-  $("storageBanner").classList.remove("hidden");
-}
 function userRef(path = "") {
   if (!currentUser || currentUser.uid !== auth.currentUser?.uid) throw new Error("Please login first.");
   return ref(db, `users/${currentUser.uid}${path ? "/" + path : ""}`);
 }
 
-window.__shopAddProduct = async (p) => {
-  if (!demo) return push(userRef("data/products"), p);
-  products.push({ id: crypto.randomUUID(), ...p });
-  refresh();
-};
-window.__shopDeleteProduct = async (id) => {
-  if (!demo) return remove(userRef("data/products/" + id));
-  products = products.filter((p) => p.id !== id);
-  refresh();
-};
-window.__shopRestock = async (p, qty) => {
-  if (!demo) return update(userRef("data/products/" + p.id), { stock: increment(qty) });
-  p.stock += qty;
-  refresh();
-};
+window.__shopAddProduct = (product) => push(userRef("data/products"), product);
+window.__shopDeleteProduct = (id) => remove(userRef("data/products/" + id));
+window.__shopRestock = (p, qty) => update(userRef("data/products/" + p.id), { stock: increment(qty) });
 window.__shopRecordSale = async (item, qty) => {
   const today = indiaDate();
-  if (demo) {
-    const row = (salesDays[today] ??= { date: today, amount: 0, units: 0 });
-    item.stock -= qty;
-    item.unitsSold += qty;
-    row.units += qty;
-    row.amount += qty * item.price;
-    refresh();
-    return;
-  }
   // The active account listener supplies the initial transaction snapshot.
   // Firebase retries this callback against the latest ledger if another sale wins.
   const result = await runTransaction(
@@ -241,8 +184,7 @@ $("setForm").addEventListener("submit", async (event) => {
   }
   if (!$("sPhone").readOnly && $("sPhone").value.trim()) data.ownerPhone = $("sPhone").value.trim();
   try {
-    if (demo) applyProfile({ ...profile, ...data });
-    else await update(userRef("info"), data);
+    await update(userRef("info"), data);
     if (!signal.aborted) $("sMsg").textContent = "Profile saved.";
   } catch {
     if (!signal.aborted) $("sMsg").textContent = "Could not save your profile. Please try again.";
@@ -295,10 +237,7 @@ $("custForm").addEventListener("submit", async (event) => {
   const submit = event.submitter;
   if (submit) submit.disabled = true;
   try {
-    if (demo) {
-      customers.push({ ...c, id: crypto.randomUUID() });
-      showCustomers();
-    } else await push(userRef("data/customers"), c);
+    await push(userRef("data/customers"), c);
     if (!signal.aborted) event.target.reset();
   } catch {
     if (!signal.aborted) showToast("Could not save the customer. Please try again.", "error");
@@ -311,17 +250,14 @@ $("cList").addEventListener("click", async (event) => {
   if (!id || !confirm("Mark this udhar as fully paid?")) return;
   const { signal } = session;
   try {
-    if (demo) {
-      customers.find((c) => c.id === id).due = 0;
-      showCustomers();
-    } else await update(userRef("data/customers/" + id), { due: 0 });
+    await update(userRef("data/customers/" + id), { due: 0 });
   } catch {
     if (!signal.aborted) showToast("Could not mark this balance as paid.", "error");
   }
 });
 
 window.onNavigate = (page) => {
-  if (page === "assistant") window.checkKey();
+  if (page === "assistant" || page === "settings") window.checkPlan();
 };
 
 function rows(snapshot) {
@@ -338,6 +274,7 @@ function listenToShop(user) {
     userRef(),
     (snapshot) => {
       if (signal.aborted) return;
+      const previousPlan = plan;
       plan = snapshot.child("plan").val();
       const info = snapshot.child("info").val();
       if (!info) {
@@ -351,7 +288,10 @@ function listenToShop(user) {
         return;
       }
       if ($("obSetup").classList.contains("hidden")) $("gvOnboard").classList.add("hidden");
-      $("pPlan").textContent = plan === "paid" ? "Paid" : "Free";
+      if (!loaded || plan !== previousPlan) {
+        $("pPlan").textContent = plan === "paid" ? "Paid" : "Free";
+        if (loaded) window.checkPlan();
+      }
       products = rows(snapshot.child("data/products")).filter(
         (p) =>
           typeof p.name === "string" &&
@@ -394,6 +334,7 @@ $("obForm").addEventListener("submit", async (event) => {
     shop: value("obShop"),
     businessType: value("obType"),
     address: value("obAddress"),
+    city: value("obCity"),
     lowStockLimit: 8,
     createdAt: serverTimestamp(),
   };
@@ -421,7 +362,7 @@ $("obForm").addEventListener("submit", async (event) => {
   }
 });
 
-function authError(err) {
+function authError(err, phone = false) {
   const reasons = {
     "auth/invalid-credential": "Incorrect email or password.",
     "auth/invalid-email": "Please enter a valid email.",
@@ -429,13 +370,34 @@ function authError(err) {
     "auth/weak-password": "Password must be at least 6 characters.",
     "auth/popup-closed-by-user": "Google sign-in was closed. Try again.",
     "auth/popup-blocked": "Allow pop-ups to sign in with Google.",
+    "auth/session-expired": "Your OTP expired. Request a new one.",
+    "auth/invalid-verification-id": "Verification expired. Request another OTP.",
+    "auth/invalid-api-key": "Phone verification is misconfigured. Use Google or email and contact support.",
+    "auth/billing-not-enabled": "SMS billing is unavailable. Use Google or email and contact support.",
+    "auth/quota-exceeded": "The SMS quota is exhausted. Use email or Google for now.",
+    "auth/captcha-check-failed": "Phone verification failed. Allow reCAPTCHA and try again.",
+    "auth/invalid-app-credential": "Phone verification failed. Check the site domain and reCAPTCHA settings.",
+    "auth/missing-app-credential": "Allow reCAPTCHA in your browser and retry.",
+    "auth/app-not-authorized": "This website is not authorized for Firebase phone login.",
+    "auth/network-request-failed": "Check your connection and allow Google verification scripts.",
+    "auth/code-expired": "Your OTP expired. Request a new one.",
     "auth/invalid-phone-number": "Check the mobile number.",
     "auth/invalid-verification-code": "That OTP is not correct.",
     "auth/too-many-requests": "Too many attempts. Please try again later.",
     "auth/operation-not-allowed": "This sign-in method is not enabled yet. Try email.",
     "auth/unauthorized-domain": "This website is not authorized for sign-in yet.",
   };
-  $("gvAuthMsg").textContent = reasons[err.code] || "Sign-in failed. Please try again.";
+  let message = reasons[err.code] || "Sign-in failed. Please try again.";
+  if (phone && err.code === "auth/internal-error")
+    message = "Phone verification could not load. Allow Google reCAPTCHA and retry, or use email.";
+  if (phone && err.code === "auth/invalid-credential") message = "Phone verification failed. Request a new OTP.";
+  if (phone && err.code === "auth/operation-not-allowed")
+    message = "SMS sign-in is unavailable. Check the Firebase Phone provider and India SMS region.";
+  if (phone && /BILLING_NOT_ENABLED/.test(err.message)) message = reasons["auth/billing-not-enabled"];
+  if (phone && /SMS_REGION|SMS_NOT_ALLOWED/.test(err.message))
+    message = "SMS delivery is disabled for India. Contact support.";
+  const code = phone && /^auth\/[a-z-]+$/.test(err.code) ? " (" + err.code + ")" : "";
+  $("gvAuthMsg").textContent = message + code;
 }
 function showEmail(on) {
   $("authForm").classList.toggle("hidden", !on);
@@ -457,7 +419,7 @@ window.setAuthMode = (mode) => {
         : "font-medium text-ink-secondary hover:text-ink");
     $(name).setAttribute("aria-pressed", String(active));
   }
-  $("authTitle").textContent = signup ? "Create your dukan" : "Log in to your dukan";
+  $("authTitle").textContent = signup ? "Sign up" : "Log in to your dukan";
   $("authSubtitle").textContent = signup
     ? "Sign up with Google, your phone number or email."
     : "Use your phone number, Google or email.";
@@ -484,73 +446,119 @@ $("gvGoogle").onclick = () => {
   $("gvAuthMsg").textContent = "";
   signInWithPopup(auth, new GoogleAuthProvider()).catch(authError);
 };
+let resendTimer;
+const verifyButton = $("gvOtpForm").querySelector("button");
 function resetOtp() {
+  clearInterval(resendTimer);
   otp = null;
   $("gvOtpForm").reset();
   $("gvOtpForm").classList.add("hidden");
   $("gvSend").classList.remove("hidden");
+  $("gvPhoneStatus").textContent = "";
+  $("gvAuthMsg").textContent = "";
+}
+function clearCaptcha() {
+  captcha?.clear();
+  captcha = null;
+  $("gvCaptcha").replaceChildren();
+}
+function countdown() {
+  clearInterval(resendTimer);
+  const until = Date.now() + 30000;
+  const tick = () => {
+    const seconds = Math.ceil((until - Date.now()) / 1000);
+    $("gvResend").disabled = seconds > 0;
+    $("gvResend").textContent = seconds > 0 ? "Resend OTP in " + seconds + "s" : "Resend OTP";
+    if (seconds <= 0) clearInterval(resendTimer);
+  };
+  tick();
+  resendTimer = setInterval(tick, 1000);
 }
 $("gvNum").addEventListener("input", resetOtp);
-$("gvPhoneForm").addEventListener("submit", async (event) => {
+$("gvResend").onclick = () => sendOtp(true);
+$("gvPhoneForm").addEventListener("submit", (event) => {
   event.preventDefault();
-  if (otp || $("gvSend").disabled) return;
+  if (!otp) sendOtp(false);
+});
+async function sendOtp(resending) {
+  if ($("gvSend").disabled || verifyButton.disabled) return;
   const { signal } = session;
-  const number = $("gvNum").value;
+  const digits = $("gvNum").value.replace(/[\s()-]/g, "");
+  const match = /^(?:[+]?91|0)?([0-9]{10})$/.exec(digits);
+  if (!match) {
+    $("gvAuthMsg").textContent = "Enter a 10-digit Indian mobile number.";
+    return;
+  }
+  const number = match[1];
+  $("gvNum").value = number;
+  $("gvNum").readOnly = true;
+  $("gvSend").disabled = $("gvResend").disabled = verifyButton.disabled = true;
   $("gvAuthMsg").textContent = "";
-  $("gvSend").disabled = true;
+  $("gvPhoneStatus").textContent = "Verifying your browser and sending OTP…";
   try {
-    captcha ||= new RecaptchaVerifier(auth, "gvCaptcha", { size: "invisible" });
+    clearCaptcha();
+    captcha = new RecaptchaVerifier(auth, "gvCaptcha", { size: "invisible" });
     const result = await signInWithPhoneNumber(auth, "+91" + number, captcha);
-    if (signal.aborted || $("gvNum").value !== number) return;
+    if (signal.aborted) return;
     otp = result;
+    $("gvOtpForm").reset();
     $("gvOtpForm").classList.remove("hidden");
     $("gvSend").classList.add("hidden");
+    $("gvPhoneStatus").textContent =
+      "OTP sent to +91 ••••••" + number.slice(-4) + ". Edit the number to change it.";
+    countdown();
     $("gvOtp").focus();
   } catch (err) {
     if (!signal.aborted) {
-      captcha?.clear();
-      captcha = null;
-      authError(err);
+      clearCaptcha();
+      $("gvPhoneStatus").textContent = "";
+      if (resending) $("gvResend").disabled = false;
+      authError(err, true);
     }
   } finally {
-    $("gvSend").disabled = false;
+    if (!signal.aborted) $("gvNum").readOnly = $("gvSend").disabled = verifyButton.disabled = false;
   }
-});
+}
 $("gvOtpForm").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!otp) return;
+  if (!otp || verifyButton.disabled) return;
+  const { signal } = session;
   $("gvAuthMsg").textContent = "";
+  $("gvNum").readOnly = verifyButton.disabled = true;
   try {
     await otp.confirm($("gvOtp").value);
   } catch (err) {
-    authError(err);
+    if (signal.aborted) return;
+    if (["auth/code-expired", "auth/session-expired", "auth/invalid-verification-id"].includes(err.code))
+      resetOtp();
+    authError(err, true);
+  } finally {
+    if (!signal.aborted) $("gvNum").readOnly = verifyButton.disabled = false;
   }
 });
 
-function openSession(user, preview = false) {
+function openSession(user) {
   session.abort();
   session = new AbortController();
   window.shopSignal = session.signal;
   currentUser = user;
   plan = null;
-  demo = preview;
   products = [];
   salesDays = {};
   customers = [];
   profile = {};
   loaded = false;
   window.__gvLimit = 8;
-  captcha?.clear();
-  captcha = null;
+  clearCaptcha();
   resetOtp();
+  $("gvNum").readOnly = $("gvSend").disabled = verifyButton.disabled = false;
   for (const id of ["authForm", "gvPhoneForm", "custForm", "setForm", "obForm"]) $(id).reset();
   for (const id of ["sMsg", "obMsg", "profileName", "profileEmail", "pShop", "pAvatar", "pType", "pCity", "pPlan"])
     $(id).textContent = "";
   $("custForm").querySelector("button").disabled = false;
-  $("authScreen").classList.toggle("hidden", !!user || demo);
-  $("appRoot").classList.toggle("hidden", !user && !demo);
-  $("appRoot").classList.toggle("flex", !!user || demo);
-  $("demoPill").classList.toggle("hidden", !demo);
+  $("authScreen").classList.toggle("hidden", !!user);
+  $("appRoot").classList.toggle("hidden", !user);
+  $("appRoot").classList.toggle("flex", !!user);
   $("gvOnboard").classList.add("hidden");
   $("obSetup").classList.add("hidden");
   $("obForm").classList.remove("hidden");
@@ -558,27 +566,47 @@ function openSession(user, preview = false) {
   $("helpBox").classList.add("hidden");
   showEmail(false);
   setAuthMode("login");
-  startAssistant(user, demo, session.signal);
+  startAssistant(user, session.signal);
   resetLedger();
   showCustomers();
-  if (demo) loadDemo();
-  else if (user) {
+  if (user) {
     applyProfile({});
     listenToShop(user);
   } else refresh();
 }
 
-window.enterDemoMode = () => {
-  if (!currentUser) openSession(null, true);
-};
 window.logoutUser = async () => {
-  if (demo) return openSession(null);
   try {
     await signOut(auth);
   } catch {
     showToast("Could not sign out. Please try again.", "error");
   }
 };
-onAuthStateChanged(auth, (user) => {
-  if (user || !demo) openSession(user);
-});
+onAuthStateChanged(auth, openSession);
+
+// Keep locality searches on this device. Free text is accepted for smaller areas.
+let districtData;
+const fold = (value) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+for (const input of [$("sCity"), $("obCity")]) {
+  async function suggest() {
+    const query = fold(input.value.trim());
+    $("districtList").replaceChildren();
+    if (query.length < 2) return;
+    try {
+      districtData ??= fetch("./districts.json").then((r) => r.json());
+      const names = await districtData;
+      if (input !== document.activeElement || query !== fold(input.value.trim())) return;
+      const matches = names.filter(
+        (name) =>
+          fold(name.split(",")[0])
+            .split(/[ -]/)
+            .some((part) => part.startsWith(query)) || fold(name).startsWith(query),
+      );
+      $("districtList").replaceChildren(...matches.map((name) => new Option(name, name)));
+    } catch {
+      districtData = null;
+    }
+  }
+  input.addEventListener("input", suggest);
+  input.addEventListener("focus", suggest);
+}

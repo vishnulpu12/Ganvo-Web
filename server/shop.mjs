@@ -278,8 +278,8 @@ export async function answerQuestion({
     }
     if ([400, 401, 403].includes(response.status))
       return {
-        status: 422,
-        error: "Check your Gemini key and its API permissions.",
+        status: 503,
+        error: "AI service is temporarily unavailable.",
         code: "provider_rejected",
       };
     if (!response.ok) return unavailable;
@@ -299,7 +299,12 @@ export async function answerQuestion({
     return {
       answer,
       model: MODEL,
-      code: answer === REFUSAL ? "outside_scope" : "report",
+      code:
+        answer === REFUSAL
+          ? "outside_scope"
+          : answer === NO_DATA || plan.report === "unavailable"
+            ? "empty"
+            : "report",
       tokens: quantity(tokens) ? tokens : undefined,
     };
   }

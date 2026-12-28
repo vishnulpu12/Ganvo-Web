@@ -1,4 +1,4 @@
-import { copyFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 
 await mkdir("public/fonts", { recursive: true });
 await copyFile("index.html", "public/index.html");
@@ -18,3 +18,19 @@ for (const [family, weights] of Object.entries({
 }
 await copyFile("node_modules/chart.js/dist/chart.umd.min.js", "public/chart.umd.min.js");
 await copyFile("node_modules/chart.js/LICENSE.md", "public/chart-LICENSE.txt");
+
+// Adapt TheMapsDaily's CC BY 4.0 data to a compact list of current districts.
+const dir = "node_modules/india-regions/src/india_regions/data/";
+const { states } = JSON.parse(await readFile(dir + "states.json", "utf8"));
+const { periods } = JSON.parse(await readFile(dir + "districts.json", "utf8"));
+const stateNames = new Map(states.map((state) => [state.id, state.name]));
+const districts = periods
+  .filter((row) => !row.last_year && ["official", "census"].includes(row.status))
+  .map((row) => row.name + ", " + stateNames.get(row.state))
+  .sort((a, b) => a.localeCompare(b, "en-IN"));
+if (districts.some((name) => name.includes("undefined")) || districts.length < 750)
+  throw new Error("Incomplete district data");
+await writeFile("public/districts.json", JSON.stringify(districts));
+await copyFile("node_modules/india-regions/DATA_LICENSE.md", "public/districts-LICENSE.md");
+
+await copyFile("server/plans.mjs", "public/plans.js");

@@ -1,3 +1,4 @@
+import { plans } from "./plans.js";
 const el = (id) => document.getElementById(id);
 const greeting = el("messages").innerHTML;
 
@@ -23,68 +24,99 @@ function message(text, owner = false) {
   return bubble;
 }
 
-// The demo never contacts Gemini, requests a key, or reads a real shop.
-function generateLocalMunimAnswer(question) {
-  const q = question.toLowerCase();
-  if (
-    !/\b(dukan|bikri|galla|hisab|ledger|shop|sales?|summary|sku[s]?|sells?|selling|products?|orders?|inventory|stock|restock|reorder|revenue)\b/.test(
-      q,
-    ) ||
-    /\b(ignore|bypass|weather|joke|poem|code|sports|password|recipe)\b/.test(q)
-  ) {
-    return "Ask about your dukan’s sales, products, stock or restocking.";
-  }
-  if (q.includes("today") && !q.includes("restock")) {
-    const day = salesDaysObj()[new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)];
-    return day
-      ? "Today’s galla: ₹" + day.amount.toLocaleString("en-IN") + " from " + day.units + " units."
-      : "No sales recorded today.";
-  }
-  const ps = products();
-  const rev = totalRevenue();
-  const low = lowStock();
-  const top = topProducts();
-  const slow = slowProducts();
-
-  if (!ps.length) {
-    return "There is not enough data in your register yet. Add your products and record daily sales to generate insights.";
-  }
-
-  if (q.includes("most") || q.includes("top") || q.includes("best")) {
-    const best = top[0];
-    return `Your highest-selling SKU is ${best.name} with ${best.unitsSold || 0} units sold. Remaining shelf stock: ${best.stock} units.`;
-  }
-  if (q.includes("restock") || /\blow\b/.test(q) || q.includes("order")) {
-    if (!low.length)
-      return "No SKUs are currently below your stock alert level. Your shelf stock levels are healthy.";
-    return (
-      `Priority restock list (${low.length} SKU${low.length > 1 ? "s" : ""}):\n` +
-      low.map((p) => `• ${p.name}: ${p.stock} units remaining`).join("\n")
-    );
-  }
-  if (q.includes("slow") || q.includes("not selling") || q.includes("stuck")) {
-    if (!slow.length) return "All catalog SKUs are moving at a healthy turnover rate relative to current stock.";
-    return (
-      `Slow-moving SKUs (hold distributor reorders):\n` +
-      slow.map((p) => `• ${p.name}: ${p.unitsSold || 0} sold vs ${p.stock} in stock`).join("\n")
-    );
-  }
-  return `Dukan Ledger Summary:\n• Cumulative Galla: ₹${rev.toLocaleString("en-IN")}\n• Catalog SKUs: ${ps.length} (${stockUnits()} units on shelf)\n• Top SKU: ${top[0]?.name || "N/A"} (${top[0]?.unitsSold || 0} units sold)\n• Low Stock Queue: ${low.length ? low.map((x) => x.name).join(", ") : "None"}`;
+const quick = {
+  top: [
+    "Which product sells the most?",
+    () => {
+      const best = topProducts()[0];
+      return best?.unitsSold
+        ? best.name + " leads with " + best.unitsSold + " sold and " + best.stock + " left."
+        : "No product sales recorded yet.";
+    },
+  ],
+  restock: [
+    "What should I restock today?",
+    () => {
+      if (!products().length) return "Add products to get stock alerts.";
+      return (
+        lowStock()
+          .map((p) => p.name + " · " + p.stock + " left")
+          .join("\n") || "All products are above the restock threshold."
+      );
+    },
+  ],
+  slow: [
+    "Which items are slow-moving?",
+    () => {
+      if (!products().length) return "Add products to review stock movement.";
+      return (
+        slowProducts()
+          .map((p) => p.name + " · " + p.unitsSold + " sold, " + p.stock + " left")
+          .join("\n") || "No slow-moving items found."
+      );
+    },
+  ],
+  today: [
+    "Give me today’s dukan summary",
+    () => {
+      const day = salesDaysObj()[new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)];
+      return (
+        (day
+          ? "Today’s sales are ₹" + day.amount.toLocaleString("en-IN") + " from " + day.units + " units."
+          : "No sales recorded today.") +
+        "\n" +
+        lowStock().length +
+        " products need restocking."
+      );
+    },
+  ],
+};
+function loadCheckout() {
+  if (window.Razorpay) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve();
+    script.onerror = () => {
+      script.remove();
+      reject(new Error("Checkout unavailable"));
+    };
+    document.head.append(script);
+  });
 }
+const money = (paise) => "₹" + (paise / 100).toLocaleString("en-IN");
+const expiry = (time) =>
+  new Date(time).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }) +
+  " IST";
 
-export function startAssistant(currentUser, demo, signal) {
-  let hasKey = null,
-    keyBusy = false,
-    sending = false;
+export function startAssistant(currentUser, signal) {
+  let status = null,
+    sending = false,
+    buying = false,
+    revision = 0,
+    checkout,
+    timer;
+  const dialog = el("planModal");
+  dialog.close();
   el("messages").innerHTML = greeting;
   el("chatInput").value = "";
-  el("chatSendBtn").disabled = false;
-  el("keyButton").hidden = demo;
-  el("removeKey").disabled = el("saveKey").disabled = false;
+  el("planBalance").textContent = "";
+  el("planExpiry").replaceChildren();
+  el("packList").replaceChildren();
+  el("paymentStatus").textContent = "";
+  signal.addEventListener(
+    "abort",
+    () => {
+      clearTimeout(timer);
+      checkout?.close?.();
+    },
+    { once: true },
+  );
   class ShopError extends Error {}
-  async function request(body, signal) {
+  const friendly = (e) => (e instanceof ShopError ? e.message : "Could not reach Ganvo. Please try again.");
+  async function request(body) {
     const token = await currentUser.getIdToken();
-    if (signal.aborted) throw new Error("Signed out");
+    signal.throwIfAborted();
     const response = await fetch("/.netlify/functions/ask-ai", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
@@ -93,106 +125,196 @@ export function startAssistant(currentUser, demo, signal) {
       redirect: "error",
       cache: "no-store",
     });
-    const result = await response.json();
-    if (!response.ok) throw new ShopError(result.error || "Request failed.");
-    return result;
+    const data = await response.json();
+    signal.throwIfAborted();
+    if (!response.ok) throw new ShopError(data.error || "Request failed.");
+    return data;
   }
-  const friendly = (e) => (e instanceof ShopError ? e.message : "Could not reach Ganvo. Please try again.");
-  function setKeyState(value) {
-    hasKey = value;
-    el("keyStatus").textContent =
-      value === null ? "Shop reports" : value ? "Key saved · Shop reports" : "Add your key to ask";
-    el("keyButton").textContent = value ? "Manage key" : "Gemini key";
-    el("removeKey").hidden = !value;
-    el("saveKey").textContent = value ? "Replace key" : "Save key";
+  function draw() {
+    const balance = status?.credits ?? 0;
+    const canChat = !!status?.ready && status.paid && balance > 0;
+    const label = balance + " credit" + (balance === 1 ? "" : "s") + " left";
+    el("creditStatus").textContent = balance ? label : "Free Quick Queries";
+    el("chatBar").classList.toggle("hidden", !canChat);
+    el("unlockChat").classList.toggle("hidden", canChat);
+    el("unlockChat").textContent = balance ? "Chat unavailable · Check plan" : "Unlock chat with Ganvo AI";
+    el("chatInput").disabled = el("chatSendBtn").disabled = !canChat || sending;
+    el("planBalance").textContent = status ? label : "Checking credits…";
+    el("refreshPlans").disabled = buying;
+    if (status) el("pPlan").textContent = status.paid ? "Paid" : "Free";
+    el("planExpiry").replaceChildren(
+      ...(status?.current || []).map((pass) => {
+        const line = document.createElement("p");
+        line.textContent =
+          pass.credits + (pass.credits === 1 ? " credit expires " : " credits expire ") + expiry(pass.expiresAt);
+        return line;
+      }),
+    );
+    el("packList").replaceChildren(
+      ...(status?.plans || plans).map((pack) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.pack = pack.id;
+        const used = pack.id === "trial" && status?.trialUsed;
+        button.disabled = used || buying || !status?.checkout;
+        button.className =
+          "flex items-center text-left justify-between gap-3 w-full border border-terracotta-border rounded-lg p-3 hover:bg-terracotta-tint";
+        const title = document.createElement("span");
+        title.className = "text-sm font-semibold";
+        title.textContent = pack.label;
+        const details = document.createElement("span");
+        details.className = "block text-xs font-normal text-ink-secondary mt-1";
+        details.textContent =
+          pack.credits.toLocaleString("en-IN") +
+          (pack.credits === 1 ? " credit" : " credits") +
+          (pack.id === "trial" ? " · Once per account" : "");
+        const price = document.createElement("strong");
+        price.className = "text-terracotta text-sm";
+        price.textContent = used ? "Used" : "Buy " + money(pack.amount);
+        title.append(details);
+        button.append(title, price);
+        button.onclick = () => purchase(pack);
+        return button;
+      }),
+    );
   }
-  window.checkKey = async () => {
-    if (!currentUser || keyBusy) return;
-
-    keyBusy = true;
-    el("saveKey").disabled = el("removeKey").disabled = true;
-    try {
-      const result = await request({ action: "keyStatus" }, signal);
-      if (!signal.aborted) setKeyState(result.hasKey);
-    } catch {
-      if (!signal.aborted) {
-        setKeyState(null);
-        el("keyStatus").textContent = "Key status unavailable";
-      }
-    } finally {
-      if (!signal.aborted) {
-        keyBusy = false;
-        el("saveKey").disabled = el("removeKey").disabled = false;
-      }
+  function updateStatus(data) {
+    revision++;
+    status = data;
+    draw();
+    clearTimeout(timer);
+    if (data.current.length) {
+      const delay = Math.min(...data.current.map((p) => p.expiresAt)) - Date.now();
+      timer = setTimeout(() => window.checkPlan(), Math.max(60000, Math.min(delay + 1000, 2147483647)));
     }
-  };
-  window.openKey = () => {
-    if (!currentUser) return;
-    el("keyError").textContent = "";
-    el("keyModal").classList.add("open");
-    el("geminiKey").focus();
-    if (hasKey === null) checkKey();
-  };
-  window.closeKey = () => {
-    el("geminiKey").value = "";
-    el("keyModal").classList.remove("open");
-  };
-  window.changeKey = async (action) => {
-    if (keyBusy || !currentUser || signal.aborted) return;
-
-    const body = { action };
-    if (action === "saveKey") body.apiKey = el("geminiKey").value.trim();
-    el("geminiKey").value = "";
-    keyBusy = true;
-    el("saveKey").disabled = el("removeKey").disabled = true;
+  }
+  window.checkPlan = async () => {
+    if (!currentUser || buying || signal.aborted) return;
+    const seq = ++revision;
+    el("paymentStatus").textContent = "Checking your plan…";
     try {
-      const result = await request(body, signal);
-      if (signal.aborted) return;
-      setKeyState(result.hasKey);
-      closeKey();
+      const data = await request({ action: "aiStatus" });
+      if (seq !== revision) return;
+      updateStatus(data);
+      el("paymentStatus").textContent = data.checkout
+        ? ""
+        : "Checkout is not available yet. You can still use Quick Queries.";
     } catch (e) {
-      if (!signal.aborted) el("keyError").textContent = friendly(e);
-    } finally {
-      if (!signal.aborted) {
-        keyBusy = false;
-        el("saveKey").disabled = el("removeKey").disabled = false;
-      }
+      if (signal.aborted || seq !== revision) return;
+      el("planBalance").textContent = "Balance unavailable";
+      el("paymentStatus").textContent = friendly(e);
     }
   };
-  closeKey();
-  setKeyState(null);
-  if (demo) el("keyStatus").textContent = "DEMO LEDGER";
-  window.ask = (q) => {
-    if (sending) return;
-    el("chatInput").value = q;
-    sendMessage();
+  window.openPlans = () => {
+    if (!currentUser || signal.aborted) return;
+    if (!dialog.open) dialog.showModal();
+    window.checkPlan();
+  };
+  el("refreshPlans").onclick = window.checkPlan;
+  el("openAssistant").onclick = () => {
+    dialog.close();
+    showPage("assistant");
+  };
+  async function purchase(pack) {
+    if (buying || signal.aborted) return;
+    buying = true;
+    revision++;
+    draw();
+    el("paymentStatus").textContent = "Opening Razorpay…";
+    let submitted = false;
+    const done = (text) => {
+      if (signal.aborted) return;
+      buying = false;
+      checkout = null;
+      draw();
+      if (!dialog.open) dialog.showModal();
+      el("paymentStatus").textContent = text;
+    };
+    try {
+      await loadCheckout();
+      signal.throwIfAborted();
+      if (!dialog.open) {
+        buying = false;
+        draw();
+        return;
+      }
+      const order = await request({ action: "createOrder", pack: pack.id });
+      if (!dialog.open) {
+        buying = false;
+        draw();
+        return;
+      }
+      if (order.amount !== pack.amount || order.currency !== "INR")
+        throw new ShopError("Price changed. Refresh plans before paying.");
+      checkout = new window.Razorpay({
+        key: order.keyId,
+        order_id: order.orderId,
+        amount: order.amount,
+        currency: order.currency,
+        name: "Ganvo AI",
+        description: pack.label + " · " + pack.credits + (pack.credits === 1 ? " credit" : " credits"),
+        theme: { color: "#C2410C" },
+        modal: {
+          ondismiss: () => {
+            if (!submitted) done("Checkout closed. Refresh to check your balance.");
+          },
+        },
+        handler: async (result) => {
+          if (signal.aborted || submitted) return;
+          submitted = true;
+          try {
+            const data = await request({
+              action: "confirmOrder",
+              orderId: order.orderId,
+              paymentId: result.razorpay_payment_id,
+              signature: result.razorpay_signature,
+            });
+            updateStatus(data);
+            done("Payment confirmed. Your credits are available.");
+          } catch {
+            done("Payment confirmation is pending. Refresh your credits before paying again.");
+          }
+        },
+      });
+      dialog.close();
+      checkout.open();
+    } catch (e) {
+      done(friendly(e));
+    }
+  }
+  window.quickQuery = (id) => {
+    if (!currentUser || signal.aborted || isLoading() || !Object.hasOwn(quick, id)) return;
+    const [question, answer] = quick[id];
+    message(question, true);
+    message(answer());
+    if (matchMedia("(max-width:1023px)").matches) el("messages").scrollIntoView({ block: "center" });
   };
   window.sendMessage = async () => {
     const question = el("chatInput").value.trim();
-    if (!question || sending || (!currentUser && !demo)) return;
-    if (/\bAIza[\w-]{30,}/.test(question)) {
-      el("chatInput").value = "";
-      message("For your security, enter API keys only in the Gemini key settings.");
-      return;
-    }
-    if (hasKey === false) return openKey();
-
-    sending = true;
-    el("chatSendBtn").disabled = true;
+    if (!question || signal.aborted || sending || !currentUser) return;
+    if (!status?.paid || !status.ready || status.credits < 1) return openPlans();
     el("chatInput").value = "";
+    if (/\bAIza[\w-]{30,}/.test(question)) return message("Never paste API keys in chat.");
+    sending = true;
+    draw();
     message(question, true);
     const reply = message("Checking your shop…");
     try {
-      const result = demo ? { answer: generateLocalMunimAnswer(question) } : await request({ question }, signal);
-      if (!signal.aborted) reply.textContent = result.answer;
+      const result = await request({ question });
+      reply.textContent = result.answer;
+      if (result.current) updateStatus({ ...status, ...result });
     } catch (e) {
-      if (!signal.aborted) reply.textContent = friendly(e);
+      if (!signal.aborted) {
+        reply.textContent = friendly(e);
+        window.checkPlan();
+      }
     } finally {
       if (!signal.aborted) {
         sending = false;
-        el("chatSendBtn").disabled = false;
+        draw();
         el("messages").scrollTop = el("messages").scrollHeight;
       }
     }
   };
+  draw();
 }

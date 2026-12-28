@@ -42,6 +42,7 @@ function showToast(msg, type = "success") {
 
 function showPage(id) {
   if (!pages.includes(id)) return;
+  if (id !== activePage) resetSearches();
   activePage = id;
   window.onNavigate?.(id);
   window.scrollTo(0, 0);
@@ -462,7 +463,9 @@ window.renderAll = function renderAll() {
          <p class="text-xs text-ink-secondary mt-1.5 leading-relaxed">Add your first SKU to begin tracking counter sales and stock movement.</p>`;
 
   if (activeSaleProductId) updateSaleModalCalc();
-  filterTable(true);
+  filterTable("products");
+  filterTable("inventory");
+  renderHistory();
   renderCharts();
 };
 
@@ -763,29 +766,104 @@ async function confirmDeleteProduct() {
   }
 }
 
-// Product Search
-function clearSearch() {
-  const input = document.getElementById("globalSearch");
+function clearSearch(page) {
+  const input = document.getElementById(page + "Search");
   input.value = "";
-  filterTable();
+  filterTable(page);
   input.focus();
 }
-
-function filterTable(skipNav = false) {
-  const input = document.getElementById("globalSearch");
-  const clearBtn = document.getElementById("searchClearBtn");
-  const q = input.value.trim().toLowerCase();
-  if (clearBtn) clearBtn.classList.toggle("hidden", !q);
-
-  document.querySelectorAll("[data-product-name]").forEach((r) => {
-    const name = r.getAttribute("data-product-name") || "";
-    r.style.display = !q || name.includes(q) ? "" : "none";
+function filterTable(page) {
+  const q = document
+    .getElementById(page + "Search")
+    .value.trim()
+    .toLowerCase();
+  document.getElementById(page + "Clear").classList.toggle("hidden", !q);
+  let found = false;
+  document.querySelectorAll("#" + page + " [data-product-name]").forEach((row) => {
+    const match = !q || row.dataset.productName.includes(q);
+    row.hidden = !match;
+    if (match) found = true;
   });
-
-  if (q && !skipNav && !["dashboard", "products", "inventory"].includes(activePage)) {
-    showPage("products");
+  document.getElementById(page + "Empty").classList.toggle("hidden", !q || found);
+}
+function resetSearches() {
+  for (const page of ["products", "inventory"]) {
+    document.getElementById(page + "Search").value = "";
+    filterTable(page);
   }
 }
+
+const historyField = (name) => document.getElementById("history" + name);
+let historyPage = 0;
+function renderHistory() {
+  const days = dayKeys().reverse();
+  const year = historyField("Year");
+  const years = [...new Set(days.map((key) => key.slice(0, 4)))];
+  const previous = year.value;
+  year.replaceChildren(new Option("All years", ""), ...years.map((y) => new Option(y, y)));
+  year.value = years.includes(previous) ? previous : "";
+  const from = historyField("From").value;
+  const to = historyField("To").value;
+  const entries = days
+    .filter((key) => (!from || key >= from) && (!to || key <= to))
+    .map((key) => salesDaysObj()[key]);
+  const units = entries.reduce((total, d) => total + d.units, 0);
+  const amount = entries.reduce((total, d) => total + d.amount, 0);
+  historyField("Summary").textContent =
+    from && to && to < from
+      ? "Choose an end date on or after the start date."
+      : entries.length
+        ? entries.length +
+          " recorded day" +
+          (entries.length === 1 ? "" : "s") +
+          " · " +
+          units.toLocaleString("en-IN") +
+          " units · ₹" +
+          amount.toLocaleString("en-IN")
+        : "No sales recorded for these dates.";
+  const pageSize = 15;
+  const pages = Math.max(1, Math.ceil(entries.length / pageSize));
+  historyPage = Math.max(0, Math.min(historyPage, pages - 1));
+  historyField("Rows").innerHTML = entries
+    .slice(historyPage * pageSize, (historyPage + 1) * pageSize)
+    .map(
+      (day) =>
+        '<tr><td class="py-3 px-4">' +
+        escapeHtml(day.date) +
+        '</td><td class="text-center">' +
+        day.units.toLocaleString("en-IN") +
+        '</td><td class="text-right px-4 text-emerald-ink font-medium">₹' +
+        day.amount.toLocaleString("en-IN") +
+        "</td></tr>",
+    )
+    .join("");
+  historyField("Page").textContent = historyPage + 1 + " / " + pages;
+  historyField("Prev").disabled = historyPage === 0;
+  historyField("Next").disabled = historyPage === pages - 1;
+}
+function setHistoryYear(year) {
+  historyPage = 0;
+  historyField("Year").value = year;
+  historyField("From").value = year ? year + "-01-01" : "";
+  historyField("To").value = year ? year + "-12-31" : "";
+  renderHistory();
+}
+historyField("Year").onchange = (event) => setHistoryYear(event.target.value);
+historyField("Reset").onclick = () => setHistoryYear("");
+for (const field of ["From", "To"])
+  historyField(field).onchange = () => {
+    historyField("Year").value = "";
+    historyPage = 0;
+    renderHistory();
+  };
+historyField("Prev").onclick = () => {
+  historyPage--;
+  renderHistory();
+};
+historyField("Next").onclick = () => {
+  historyPage++;
+  renderHistory();
+};
 
 function resetLedger() {
   closeModal();
@@ -793,8 +871,9 @@ function resetLedger() {
   closeRestockModal();
   closeDeleteModal();
   document.getElementById("toastBox").replaceChildren();
-  for (const id of ["globalSearch", "newName", "newPrice", "newStock"]) document.getElementById(id).value = "";
-  document.getElementById("searchClearBtn").classList.add("hidden");
+  for (const id of ["newName", "newPrice", "newStock"]) document.getElementById(id).value = "";
+  resetSearches();
+  setHistoryYear("");
   document.getElementById("newCat").selectedIndex = 0;
   showPage("dashboard");
 }
@@ -804,14 +883,10 @@ document.addEventListener("keydown", (event) => {
   closeSaleModal();
   closeRestockModal();
   closeDeleteModal();
-  window.closeKey?.();
 });
 
 const compact = window.matchMedia("(max-width: 480px)");
 function sizePlaceholders() {
-  document.getElementById("globalSearch").placeholder = compact.matches
-    ? "Search"
-    : "Filter ledger by product name...";
   document.getElementById("chatInput").placeholder = compact.matches
     ? "Ask Sahayak…"
     : "Ask about your sales, stock, or restocking...";

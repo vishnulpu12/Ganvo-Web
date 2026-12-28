@@ -1,35 +1,13 @@
-import { createHash, createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { services, validUid } from "../../server/firebase.mjs";
 import { answerQuestion, inScope, REFUSAL, MODEL } from "../../server/shop.mjs";
 
-function vaultKey(env) {
-  const key = Buffer.from(env.GANVO_KEY_SECRET || "", "base64");
-  if (key.length !== 32) throw new Error("Key storage unavailable");
-  return key;
-}
+import { plans } from "../../server/plans.mjs";
+import { summary, holdCredit, settleCredit } from "../../server/credits.mjs";
+import { checkoutReady, createOrder, confirmOrder } from "../../server/checkout.mjs";
 
-// Random IV per write. Authenticating the account ID prevents moving ciphertext between users.
-function seal(value, uid, env) {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", vaultKey(env), iv);
-  cipher.setAAD(Buffer.from(uid));
-  const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
-  return {
-    ciphertext: encrypted.toString("base64"),
-    iv: iv.toString("base64"),
-    tag: cipher.getAuthTag().toString("base64"),
-  };
-}
-
-function open(record, uid, env) {
-  const cipher = createDecipheriv("aes-256-gcm", vaultKey(env), Buffer.from(record.iv, "base64"));
-  cipher.setAAD(Buffer.from(uid));
-  cipher.setAuthTag(Buffer.from(record.tag, "base64"));
-  return Buffer.concat([cipher.update(Buffer.from(record.ciphertext, "base64")), cipher.final()]).toString("utf8");
-}
-
-async function reserve(db, uid, now) {
-  const ref = db.ref("rateLimits").child(uid);
+async function reserve(db, uid, now, path = "rateLimits") {
+  const ref = db.ref(path).child(uid);
   const result = await ref.transaction((previous) => {
     const times = (previous?.timestamps ?? []).filter((t) => t > now - 60000);
     if (times.length >= 10) return;
@@ -132,19 +110,39 @@ export function createHandler({
       }
       if (!body || typeof body !== "object" || Array.isArray(body)) return fail(400, "Invalid request.", "body");
       const action = body.action ?? "ask";
-      const keyRef = db.ref("userApiKeys").child(uid);
-      if (action === "keyStatus")
-        return reply(200, { hasKey: (await keyRef.once("value")).exists() }, "key_status");
-      if (action === "saveKey") {
-        const value = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
-        if (!/^[A-Za-z0-9_-]{20,160}$/.test(value))
-          return fail(400, "Enter a valid Gemini API key.", "invalid_key");
-        await keyRef.set(seal(value, uid, env));
-        return reply(200, { hasKey: true }, "key_saved");
+      const owner = db.ref("users").child(uid);
+      const wallet = db.ref("aiAccounts").child(uid);
+      const key = env.GEMINI_API_KEY?.trim();
+      const serverPlan = async () => (await owner.child("plan").once("value")).val();
+      const status = async () => {
+        const [account, plan] = await Promise.all([wallet.once("value"), serverPlan()]);
+        return {
+          ...summary(account.val(), clock(), plan === "paid"),
+          plans,
+          checkout: checkoutReady(env) && !!key,
+          ready: !!key,
+        };
+      };
+      if (action === "aiStatus") return reply(200, await status(), "ai_status");
+      if (action === "createOrder") {
+        if (!key || !checkoutReady(env)) return fail(503, "Checkout is not available yet.", "checkout_disabled");
+        if (
+          Object.keys(body).some((k) => !["action", "pack"].includes(k)) ||
+          !plans.some((p) => p.id === body.pack)
+        )
+          return fail(400, "Select a valid plan.", "bad_plan");
+        if (!["free", "paid"].includes(await serverPlan()))
+          return fail(403, "Finish shop setup first.", "incomplete_profile");
+        if (await reserve(db, uid, clock(), "checkoutLimits"))
+          return fail(429, "Please wait before trying again.", "checkout_limit");
+        const order = await createOrder({ env, db, uid, pack: body.pack, fetchImpl, now: clock() });
+        if (!order) return fail(409, "This trial has already been used.", "trial_used");
+        return reply(200, order, "created_order");
       }
-      if (action === "removeKey") {
-        await keyRef.remove();
-        return reply(200, { hasKey: false }, "key_removed");
+      if (action === "confirmOrder") {
+        if (!(await confirmOrder({ db, uid, env, fetchImpl, body, now: clock() })))
+          return fail(409, "Payment is not confirmed yet. Check your balance before paying again.", "unconfirmed");
+        return reply(200, await status(), "paid_order");
       }
       if (action !== "ask" || Object.keys(body).some((k) => !["question", "action"].includes(k))) {
         return fail(400, "Only a question is accepted.", "unexpected_input");
@@ -152,34 +150,45 @@ export function createHandler({
       const question = typeof body.question === "string" ? body.question.trim() : "";
       if (!question || question.length > 2000)
         return fail(400, "Enter a question up to 2,000 characters.", "question");
+      if ((await serverPlan()) !== "paid")
+        return fail(403, "Choose a Ganvo AI plan to chat. Quick Queries are free.", "plan_required");
       const retry = await reserve(db, uid, clock());
       if (retry) {
         headers["Retry-After"] = String(retry);
         return fail(429, "You can ask 10 questions per minute. Please wait a moment.", "rate_limit");
       }
       if (!inScope(question)) return reply(200, { answer: REFUSAL }, "outside_scope");
-      const record = await keyRef.once("value");
-      if (!record.exists()) return fail(409, "Add your Gemini API key in Ganvo to ask a question.", "missing_key");
-      const key = open(record.val(), uid, env);
-      const owner = db.ref("users").child(uid);
-      const [limit, products, days] = await Promise.all([
-        owner.child("info/lowStockLimit").once("value"),
-        owner.child("data/products").orderByKey().limitToFirst(200).once("value"),
-        owner.child("data/salesDays").orderByKey().limitToLast(90).once("value"),
-      ]);
-      const result = await answerQuestion({
-        question,
-        key,
-        products: rows(products),
-        lowStockLimit: limit.val(),
-        days: rows(days),
-        fetchImpl,
-        sleep,
-        now: clock(),
-      });
+      if (!key) return fail(503, "AI service is temporarily unavailable.", "ai_unavailable");
+      const hold = await holdCredit(wallet, clock());
+      if (!hold) return fail(402, "No active credits. Buy a plan or use Quick Queries.", "credits_required");
+      let result, account;
+      try {
+        const [limit, products, days] = await Promise.all([
+          owner.child("info/lowStockLimit").once("value"),
+          owner.child("data/products").orderByKey().limitToFirst(200).once("value"),
+          owner.child("data/salesDays").orderByKey().limitToLast(90).once("value"),
+        ]);
+        result = await answerQuestion({
+          question,
+          key,
+          products: rows(products),
+          lowStockLimit: limit.val(),
+          days: rows(days),
+          fetchImpl,
+          sleep,
+          now: clock(),
+        });
+      } finally {
+        account = await settleCredit(wallet, hold, result?.code === "report");
+      }
       if (result.error) return fail(result.status, result.error, result.code);
       const metrics = result.model ? { model: MODEL, tokens: result.tokens } : {};
-      return reply(200, { answer: result.answer, model: result.model }, result.code, metrics);
+      return reply(
+        200,
+        { answer: result.answer, model: result.model, ...summary(account, clock(), true) },
+        result.code,
+        metrics,
+      );
     } catch {
       return fail(503, "AI service is temporarily unavailable.", "service_failure");
     }

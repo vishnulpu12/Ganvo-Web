@@ -245,6 +245,9 @@ a:focus-visible {
     height: auto;
     grid-template-rows: clamp(380px, 68dvh, 660px) auto;
   }
+  #assistant > div:has(#chatBar.hidden) {
+    grid-template-rows: clamp(300px, 44dvh, 460px) auto;
+  }
   #assistant aside {
     gap: 1rem;
   }
@@ -282,7 +285,7 @@ a:focus-visible {
   #assistant .chat-heading h3 {
     font-size: 13px;
   }
-  #keyButton {
+  #planButton {
     font-size: 11px;
     padding: 6px;
   }

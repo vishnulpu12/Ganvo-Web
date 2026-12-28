@@ -78,21 +78,12 @@ export async function copyShop(user, source, db, apply) {
   const profile = await old.collection("meta").doc("profile").get();
   const groups = ["products", "customers", "salesDays"];
   const entries = await Promise.all(groups.map(async (name) => [name, (await old.collection(name).get()).docs]));
-  const key = (await source.collection("userApiKeys").doc(user.uid).get()).data();
-  if (!profile.exists && !key && entries.every(([, docs]) => !docs.length)) return "empty";
+  if (!profile.exists && entries.every(([, docs]) => !docs.length)) return "empty";
   check(profile.exists);
   const shop = convertShop(user, profile.data(), Object.fromEntries(entries));
-  if (key) check(["ciphertext", "iv", "tag"].every((field) => text(key[field], 512, 1)));
   if (!apply) return "ready";
 
   // Insert only at empty paths, including when a new record arrives after the initial check.
-  if (key) {
-    const { ciphertext, iv, tag } = key;
-    await db
-      .ref("userApiKeys")
-      .child(user.uid)
-      .transaction((current) => (current === null ? { ciphertext, iv, tag } : undefined));
-  }
   const result = await target.transaction((current) => (current === null ? shop : undefined));
   return result.committed ? "imported" : "existing";
 }
