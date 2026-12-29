@@ -243,10 +243,10 @@ a:focus-visible {
 @media (max-width: 1023px) {
   #assistant > div {
     height: auto;
-    grid-template-rows: clamp(380px, 68dvh, 660px) auto;
+    grid-template-rows: auto clamp(380px, 62dvh, 660px);
   }
   #assistant > div:has(#chatBar.hidden) {
-    grid-template-rows: clamp(300px, 44dvh, 460px) auto;
+    grid-template-rows: auto clamp(320px, 48dvh, 460px);
   }
   #assistant aside {
     gap: 1rem;
@@ -424,5 +424,48 @@ a:focus-visible {
 @media (min-width: 1024px) {
   main:has(#storageBanner:not(.hidden)) #assistant > div {
     height: calc(100dvh - 214px);
+  }
+}
+
+#moreMenu .grid button {
+  text-align: left;
+  padding-block: 14px;
+  border-top: 1px solid #f3dcc8;
+}
+#historyShortcuts button {
+  border: 1px solid #ebc9ad;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+#historyShortcuts button[aria-pressed="true"] {
+  background: #c2410c;
+  color: white;
+}
+#gvOtp {
+  text-align: center;
+  letter-spacing: 0.4em;
+  font-size: 20px;
+}
+#products tr[hidden],
+#inventory tr[hidden] {
+  display: none;
+}
+@media (max-width: 639px) {
+  #dashStats > div:first-child {
+    grid-column: 1/-1;
+  }
+  #dashStats > div {
+    padding: 14px;
+  }
+  #authScreen > div:last-child {
+    padding-bottom: 82px;
+  }
+  #appRoot nav[data-mobile] .mnav-item {
+    min-height: 44px;
+    font-size: 11px;
+  }
+  #historyShortcuts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
   }
 }

@@ -270,7 +270,11 @@ export function startAssistant(currentUser, signal) {
               signature: result.razorpay_signature,
             });
             updateStatus(data);
-            done("Payment confirmed. Your credits are available.");
+            buying = false;
+            checkout = null;
+            showPage("assistant");
+            showToast("Payment confirmed · " + el("planBalance").textContent);
+            el("chatInput").focus();
           } catch {
             done("Payment confirmation is pending. Refresh your credits before paying again.");
           }

@@ -256,7 +256,7 @@
             <p id="authSubtitle" class="text-xs text-ink-secondary mt-1">Use your phone number, Google or email.</p>
 
             <!-- Segmented Switch -->
-            <div class="grid grid-cols-2 bg-paper p-1 rounded-lg mt-5 mb-5 border border-rule">
+            <div id="authTabs" class="grid grid-cols-2 bg-paper p-1 rounded-lg mt-5 mb-5 border border-rule">
               <button
                 type="button"
                 id="loginTab"
@@ -278,7 +278,7 @@
             <div id="gvMethods" class="mt-4 space-y-2.5">
               <form id="gvPhoneForm" class="space-y-2.5">
                 <label class="block text-[13px] font-medium"
-                  >Mobile number (+91)<input
+                  >Mobile number<span class="flex items-center mt-1.5 rounded-lg border border-rule focus-within:border-terracotta"><span class="px-3 border-r border-rule">+91</span><input
                     id="gvNum"
                     autocomplete="tel-national"
                     type="tel"
@@ -292,10 +292,11 @@
                 </button>
               </form>
               <p id="gvPhoneStatus" role="status" class="text-xs text-emerald-ink"></p>
+              <button type="button" id="changeNumber" class="hidden text-sm text-terracotta font-semibold py-2">Change number</button>
               <form id="gvOtpForm" class="hidden space-y-2.5">
                 <label class="block text-[13px] font-medium"
                   >Enter the 6-digit OTP<input
-                    id="gvOtp"
+                    id="gvOtp" enterkeyhint="done"
                     inputmode="numeric"
                     autocomplete="one-time-code"
                     pattern="[0-9]{6}"
@@ -305,7 +306,7 @@
                 ><button class="w-full h-11 rounded-lg bg-terracotta text-white text-sm font-semibold disabled:opacity-60">
                   Verify OTP
                 </button>
-                <button type="button" id="gvResend" class="text-xs text-terracotta font-semibold disabled:text-ink-muted">Resend OTP</button>
+                <button type="button" id="gvResend" class="py-2 text-sm text-terracotta font-semibold disabled:text-ink-muted">Resend OTP</button>
               </form>
               <div id="gvCaptcha"></div>
               <p id="gvAuthMsg" role="alert" class="text-sm text-crimson-ink"></p>
@@ -609,20 +610,14 @@
               </div>
               <div class="flex items-center gap-2">
                 <button
-                  onclick="showPage('products')"
-                  class="px-3.5 py-2 rounded-lg bg-surface hover:bg-paper border border-rule text-xs font-semibold text-ink shadow-hairline transition-colors flex items-center gap-1.5"
-                >
-                  <span>Open Billing Counter</span>
-                  <svg class="w-3.5 h-3.5 text-ink-secondary" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                    <polyline points="12 5 19 12 12 19" />
-                  </svg>
+                  id="recordSale" onclick="showPage('products'); document.getElementById('productsSearch').focus()"
+                  class="w-full sm:w-auto h-12 px-6 rounded-lg bg-terracotta hover:bg-terracotta-hover text-white text-sm font-semibold">
+                  + Record sale
                 </button>
               </div>
             </div>
 
-            <!-- 4 KPI Ledger Cards -->
-            <div id="dashStats" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"></div>
+            <div id="dashStats" class="grid grid-cols-2 lg:grid-cols-3 gap-3"></div>
 
             <!-- Revenue Chart & Fast-Moving Leaderboard -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -792,6 +787,12 @@
                   <h3 class="font-display font-bold text-base">Sales history</h3>
                   <button type="button" id="historyReset" class="text-xs font-semibold text-terracotta">All dates</button>
                 </div>
+                <div id="historyShortcuts" class="flex flex-wrap gap-2 text-xs font-semibold">
+                  <button data-range="today">Today</button>
+                  <button data-range="yesterday">Yesterday</button>
+                  <button data-range="month">This month</button>
+                  <button data-range="custom">Custom dates</button>
+                </div>
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs font-medium">
                   <label class="col-span-2 sm:col-span-1">Year
                     <select id="historyYear" class="block bg-paper border border-rule px-2 mt-1 h-10 rounded-lg w-full"></select>
@@ -807,7 +808,7 @@
               </div>
               <table class="w-full text-xs sm:text-sm tabular">
                 <thead class="bg-paper text-ink-secondary text-xs">
-                  <tr><th class="py-3 px-4 text-left">Date (IST)</th><th>Units</th><th class="text-right px-4">Revenue</th></tr>
+                  <tr><th class="py-3 px-4 text-left">Date (IST)</th><th>Units</th><th class="text-right px-4">Daily total</th></tr>
                 </thead>
                 <tbody id="historyRows" class="divide-y divide-rule"></tbody>
               </table>
@@ -921,6 +922,90 @@
         ================================================================ -->
           <section id="assistant" class="page-view hidden">
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 h-[calc(100vh-148px)] min-h-[540px]">
+              <!-- Quick Queries -->
+              <aside
+                class="lg:col-span-4 lg:order-last bg-surface border border-rule rounded-xl p-5 shadow-hairline flex flex-col justify-between overflow-y-auto"
+              >
+                <div>
+                  <h4 class="font-mono text-[10px] font-semibold uppercase tracking-widest text-ink-muted mb-3">Free Quick Queries</h4>
+                  <div class="grid grid-cols-2 lg:grid-cols-1 gap-2">
+                    <button
+                      onclick="quickQuery('top')"
+                      class="w-full text-left p-3 rounded-lg bg-paper hover:bg-terracotta-tint border border-rule hover:border-terracotta-border text-xs font-medium text-ink hover:text-terracotta transition-colors flex items-center gap-2.5"
+                    >
+                      <svg
+                        class="w-4 h-4 shrink-0 text-ink-secondary"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.75"
+                        viewBox="0 0 24 24"
+                      >
+                        <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
+                        <polyline points="17 6 23 6 23 12" />
+                      </svg>
+                      <span>Best seller</span>
+                    </button>
+                    <button
+                      onclick="quickQuery('restock')"
+                      class="w-full text-left p-3 rounded-lg bg-paper hover:bg-terracotta-tint border border-rule hover:border-terracotta-border text-xs font-medium text-ink hover:text-terracotta transition-colors flex items-center gap-2.5"
+                    >
+                      <svg
+                        class="w-4 h-4 shrink-0 text-ink-secondary"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.75"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"
+                        />
+                        <path d="m3.3 7 8.7 5 8.7-5" />
+                        <path d="M12 22V12" />
+                      </svg>
+                      <span>Restock list</span>
+                    </button>
+                    <button
+                      onclick="quickQuery('slow')"
+                      class="w-full text-left p-3 rounded-lg bg-paper hover:bg-terracotta-tint border border-rule hover:border-terracotta-border text-xs font-medium text-ink hover:text-terracotta transition-colors flex items-center gap-2.5"
+                    >
+                      <svg
+                        class="w-4 h-4 shrink-0 text-ink-secondary"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.75"
+                        viewBox="0 0 24 24"
+                      >
+                        <polyline points="23 18 13.5 8.5 8.5 13.5 1 6" />
+                        <polyline points="17 18 23 18 23 12" />
+                      </svg>
+                      <span>Slow movers</span>
+                    </button>
+                    <button
+                      onclick="quickQuery('today')"
+                      class="w-full text-left p-3 rounded-lg bg-paper hover:bg-terracotta-tint border border-rule hover:border-terracotta-border text-xs font-medium text-ink hover:text-terracotta transition-colors flex items-center gap-2.5"
+                    >
+                      <svg
+                        class="w-4 h-4 shrink-0 text-ink-secondary"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.75"
+                        viewBox="0 0 24 24"
+                      >
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                        <polyline points="14 2 14 8 20 8" />
+                        <line x1="16" y1="13" x2="8" y2="13" />
+                        <line x1="16" y1="17" x2="8" y2="17" />
+                      </svg>
+                      <span>Today’s sales</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div id="todayInsight" class="hidden lg:block mt-5 p-4 rounded-lg bg-ochre-tint border border-ochre-border">
+                  <h4 class="font-mono text-[10px] font-semibold uppercase tracking-wider text-ochre-ink">Ledger Note</h4>
+                  <p class="text-xs text-ink-secondary mt-1.5 leading-relaxed">Analyzing register…</p>
+                </div>
+              </aside>
               <!-- Chat Console -->
               <div class="lg:col-span-8 bg-surface border border-rule rounded-xl shadow-hairline flex flex-col overflow-hidden">
                 <div class="chat-heading px-5 py-3.5 border-b border-rule bg-[#FFFAF3] flex items-center justify-between">
@@ -1000,90 +1085,7 @@
                 </div>
               </div>
 
-              <!-- Right Quick Prompts & Live Ledger Note -->
-              <aside
-                class="lg:col-span-4 bg-surface border border-rule rounded-xl p-5 shadow-hairline flex flex-col justify-between overflow-y-auto"
-              >
-                <div>
-                  <h4 class="font-mono text-[10px] font-semibold uppercase tracking-widest text-ink-muted mb-3">Quick Queries</h4>
-                  <div class="space-y-2">
-                    <button
-                      onclick="quickQuery('top')"
-                      class="w-full text-left p-3 rounded-lg bg-paper hover:bg-terracotta-tint border border-rule hover:border-terracotta-border text-xs font-medium text-ink hover:text-terracotta transition-colors flex items-center gap-2.5"
-                    >
-                      <svg
-                        class="w-4 h-4 shrink-0 text-ink-secondary"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="1.75"
-                        viewBox="0 0 24 24"
-                      >
-                        <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
-                        <polyline points="17 6 23 6 23 12" />
-                      </svg>
-                      <span>Which product sells the most?</span>
-                    </button>
-                    <button
-                      onclick="quickQuery('restock')"
-                      class="w-full text-left p-3 rounded-lg bg-paper hover:bg-terracotta-tint border border-rule hover:border-terracotta-border text-xs font-medium text-ink hover:text-terracotta transition-colors flex items-center gap-2.5"
-                    >
-                      <svg
-                        class="w-4 h-4 shrink-0 text-ink-secondary"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="1.75"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"
-                        />
-                        <path d="m3.3 7 8.7 5 8.7-5" />
-                        <path d="M12 22V12" />
-                      </svg>
-                      <span>What should I restock today?</span>
-                    </button>
-                    <button
-                      onclick="quickQuery('slow')"
-                      class="w-full text-left p-3 rounded-lg bg-paper hover:bg-terracotta-tint border border-rule hover:border-terracotta-border text-xs font-medium text-ink hover:text-terracotta transition-colors flex items-center gap-2.5"
-                    >
-                      <svg
-                        class="w-4 h-4 shrink-0 text-ink-secondary"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="1.75"
-                        viewBox="0 0 24 24"
-                      >
-                        <polyline points="23 18 13.5 8.5 8.5 13.5 1 6" />
-                        <polyline points="17 18 23 18 23 12" />
-                      </svg>
-                      <span>Which items are slow-moving?</span>
-                    </button>
-                    <button
-                      onclick="quickQuery('today')"
-                      class="w-full text-left p-3 rounded-lg bg-paper hover:bg-terracotta-tint border border-rule hover:border-terracotta-border text-xs font-medium text-ink hover:text-terracotta transition-colors flex items-center gap-2.5"
-                    >
-                      <svg
-                        class="w-4 h-4 shrink-0 text-ink-secondary"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="1.75"
-                        viewBox="0 0 24 24"
-                      >
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                        <polyline points="14 2 14 8 20 8" />
-                        <line x1="16" y1="13" x2="8" y2="13" />
-                        <line x1="16" y1="17" x2="8" y2="17" />
-                      </svg>
-                      <span>Give me today's dukan summary</span>
-                    </button>
-                  </div>
-                </div>
 
-                <div id="todayInsight" class="mt-5 p-4 rounded-lg bg-ochre-tint border border-ochre-border">
-                  <h4 class="font-mono text-[10px] font-semibold uppercase tracking-wider text-ochre-ink">Ledger Note</h4>
-                  <p class="text-xs text-ink-secondary mt-1.5 leading-relaxed">Analyzing register…</p>
-                </div>
-              </aside>
             </div>
           </section>
 
@@ -1286,7 +1288,7 @@
             <rect x="3" y="14" width="7" height="7" rx="1" />
             <rect x="14" y="14" width="7" height="7" rx="1" />
           </svg>
-          <span>Hisab</span>
+          <span>Home</span>
         </button>
         <button
           onclick="showPage('products')"
@@ -1301,18 +1303,6 @@
           <span>Billing</span>
         </button>
         <button
-          onclick="showPage('sales')"
-          data-mnav="sales"
-          class="mnav-item flex flex-col items-center gap-0.5 py-1 px-2 rounded text-ink-secondary text-[10px] font-medium"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-            <line x1="18" y1="20" x2="18" y2="10" />
-            <line x1="12" y1="20" x2="12" y2="4" />
-            <line x1="6" y1="20" x2="6" y2="14" />
-          </svg>
-          <span>Sales</span>
-        </button>
-        <button
           onclick="showPage('inventory')"
           data-mnav="inventory"
           class="mnav-item flex flex-col items-center gap-0.5 py-1 px-2 rounded text-ink-secondary text-[10px] font-medium"
@@ -1322,16 +1312,6 @@
             <rect x="8" y="2" width="8" height="4" rx="1" />
           </svg>
           <span>Stock</span>
-        </button>
-        <button
-          onclick="showPage('assistant')"
-          data-mnav="assistant"
-          class="mnav-item flex flex-col items-center gap-0.5 py-1 px-2 rounded text-ink-secondary text-[10px] font-medium"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-          </svg>
-          <span>Sahayak</span>
         </button>
         <button
           onclick="showPage('customers')"
@@ -1350,24 +1330,19 @@
             <path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21c0-4 3-6 7-6s7 2 7 6M16 3a4 4 0 0 1 0 8M18 15c3 .5 4 3 4 6" /></svg
           ><span>Udhar</span>
         </button>
-        <button
-          onclick="showPage('reports')"
-          data-mnav="reports"
-          class="mnav-item flex flex-col items-center gap-0.5 py-1 px-2 rounded text-ink-secondary text-[10px] font-medium"
-        >
-          <svg
-            class="w-4 h-4 shrink-0"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.75"
-            stroke-linecap="round"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path d="M6 3h9l4 4v14H6ZM9 12h7M9 16h7" /></svg
-          ><span>Reports</span>
+        <button data-mnav="more" class="mnav-item" aria-haspopup="dialog" onclick="document.getElementById('moreMenu').showModal()">
+          <span class="text-base leading-5" aria-hidden="true">•••</span><span>More</span>
         </button>
       </nav>
+      <dialog id="moreMenu" class="m-auto bg-surface text-ink rounded-xl p-5 w-[min(90vw,360px)] shadow-sheet backdrop:bg-ink/40" aria-label="More options">
+        <div class="flex items-center justify-between"><strong>More</strong><button class="px-3 py-2 text-terracotta" onclick="this.closest('dialog').close()">Close</button></div>
+        <div class="grid text-sm font-medium">
+          <button onclick="showPage('sales')">Sales history</button>
+          <button onclick="showPage('assistant')">Ganvo Sahayak</button>
+          <button onclick="showPage('reports')">Reports</button>
+          <button onclick="showPage('settings')">Settings</button>
+        </div>
+      </dialog>
     </div>
 
     <!-- =====================================================================
@@ -1537,7 +1512,7 @@
             onclick="confirmRecordSale()"
             class="px-4 py-2 rounded-lg bg-terracotta hover:bg-terracotta-hover disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold"
           >
-            Confirm Bikri
+            Save sale
           </button>
         </div>
       </div>

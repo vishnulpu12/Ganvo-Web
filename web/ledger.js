@@ -43,7 +43,9 @@ function showToast(msg, type = "success") {
 function showPage(id) {
   if (!pages.includes(id)) return;
   if (id !== activePage) resetSearches();
+  document.getElementById("moreMenu").close();
   activePage = id;
+  if (id === "dashboard" && !isLoading()) renderDashboardStats();
   window.onNavigate?.(id);
   window.scrollTo(0, 0);
   pages.forEach((p) => {
@@ -58,8 +60,9 @@ function showPage(id) {
       : "nav-item w-full flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium text-ink-secondary hover:bg-paper hover:text-ink border border-transparent transition-colors";
   });
 
+  const tab = ["sales", "assistant", "reports", "settings"].includes(id) ? "more" : id;
   document.querySelectorAll(".mnav-item").forEach((btn) => {
-    const isMatch = btn.getAttribute("data-mnav") === id;
+    const isMatch = btn.dataset.mnav === tab;
     btn.className = isMatch
       ? "mnav-item flex flex-col items-center gap-0.5 py-1 px-2 rounded text-terracotta text-[10px] font-semibold"
       : "mnav-item flex flex-col items-center gap-0.5 py-1 px-2 rounded text-ink-secondary text-[10px] font-medium";
@@ -193,6 +196,32 @@ function skeletonRows(cols, count = 3) {
   ).join("");
 }
 
+function renderDashboardStats() {
+  const today = salesDaysObj()[window.shopDate()];
+  document.getElementById("dashStats").innerHTML =
+    statCard(
+      "Today’s sales",
+      SVG_ICONS.rupee,
+      "₹" + (today?.amount ?? 0).toLocaleString("en-IN"),
+      (today?.units ?? 0) + " units sold",
+      "terracotta",
+    ) +
+    statCard(
+      "Total udhar",
+      SVG_ICONS.layers,
+      "₹" + window.totalDue().toLocaleString("en-IN"),
+      "Outstanding balance",
+      "emerald",
+    ) +
+    statCard(
+      "Low stock",
+      SVG_ICONS.alert,
+      lowStock().length,
+      "Products below " + (window.__gvLimit || 8) + " units",
+      "ochre",
+    );
+}
+
 window.renderAll = function renderAll() {
   const loading = isLoading();
   const rev = totalRevenue(),
@@ -217,7 +246,7 @@ window.renderAll = function renderAll() {
     Object.values(charts).forEach((chart) => chart.destroy());
     charts = {};
     document.getElementById("todayInsight").textContent = "Loading your register…";
-    document.getElementById("dashStats").innerHTML = skeletonCard().repeat(4);
+    document.getElementById("dashStats").innerHTML = skeletonCard().repeat(3);
     document.getElementById("salesStats").innerHTML = skeletonCard().repeat(4);
     document.getElementById("invStats").innerHTML = skeletonCard().repeat(4);
     document.getElementById("topList").innerHTML = `<div class="skel h-9 w-full"></div>`.repeat(4);
@@ -228,39 +257,7 @@ window.renderAll = function renderAll() {
     return;
   }
 
-  // 1. KPI Ledger Cards
-  document.getElementById("dashStats").innerHTML =
-    statCard(
-      "Total Galla",
-      SVG_ICONS.rupee,
-      "₹" + rev.toLocaleString("en-IN"),
-      '<span class="text-emerald-ink font-medium">Recorded counter sales</span>',
-      "terracotta",
-    ) +
-    statCard(
-      "Catalog SKUs",
-      SVG_ICONS.box,
-      ps.length,
-      `${ps.filter((p) => (p.unitsSold || 0) > 60).length} fast-moving items`,
-      "neutral",
-    ) +
-    statCard(
-      "Units on Shelf",
-      SVG_ICONS.layers,
-      stock.toLocaleString("en-IN"),
-      "Physical inventory count",
-      "emerald",
-    ) +
-    statCard(
-      "Restock Queue",
-      SVG_ICONS.alert,
-      low.length,
-      low.length
-        ? `<span class="text-ochre-ink font-medium">${low.length} SKU(s) below ${limit} units</span>`
-        : '<span class="text-emerald-ink font-medium">Stock levels optimal</span>',
-      low.length ? "ochre" : "emerald",
-    );
-
+  renderDashboardStats();
   document.getElementById("salesStats").innerHTML =
     statCard(
       "Total Revenue",
@@ -664,6 +661,7 @@ function updateSaleModalCalc() {
   }
   const qty = Number(document.getElementById("saleQtyInput").value);
   const isValid = Number.isInteger(qty) && qty >= 1 && qty <= (p.stock || 0);
+  confirmBtn.textContent = isValid ? "Save sale · ₹" + (qty * p.price).toLocaleString("en-IN") : "Save sale";
   confirmBtn.disabled = !isValid || confirmBtn.dataset.busy === "true";
   totalEl.textContent = isValid ? "₹" + (qty * (p.price || 0)).toLocaleString("en-IN") : "₹0";
 }
@@ -684,7 +682,7 @@ async function confirmRecordSale() {
     await window.__shopRecordSale(p, qty);
     if (signal.aborted) return;
     closeSaleModal();
-    showToast(`Logged +₹${amount.toLocaleString("en-IN")} (${qty} × ${p.name})`);
+    showToast(`Sale saved · ₹${amount.toLocaleString("en-IN")} (${qty} × ${p.name})`);
   } catch {
     if (!signal.aborted) showToast("Sale not recorded. Check your connection, stock and price.", "error");
   } finally {
@@ -841,7 +839,25 @@ function renderHistory() {
   historyField("Prev").disabled = historyPage === 0;
   historyField("Next").disabled = historyPage === pages - 1;
 }
+const shortcuts = document.querySelectorAll("[data-range]");
+function selectRange(range) {
+  shortcuts.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.range === range)));
+}
+shortcuts.forEach(
+  (button) =>
+    (button.onclick = () => {
+      const range = button.dataset.range;
+      const end = window.shopDate(range === "yesterday" ? -1 : 0);
+      setHistoryYear("");
+      selectRange(range);
+      if (range === "custom") return historyField("From").focus();
+      historyField("From").value = range === "month" ? end.slice(0, 8) + "01" : end;
+      historyField("To").value = end;
+      renderHistory();
+    }),
+);
 function setHistoryYear(year) {
+  selectRange("");
   historyPage = 0;
   historyField("Year").value = year;
   historyField("From").value = year ? year + "-01-01" : "";
@@ -852,6 +868,7 @@ historyField("Year").onchange = (event) => setHistoryYear(event.target.value);
 historyField("Reset").onclick = () => setHistoryYear("");
 for (const field of ["From", "To"])
   historyField(field).onchange = () => {
+    selectRange("custom");
     historyField("Year").value = "";
     historyPage = 0;
     renderHistory();

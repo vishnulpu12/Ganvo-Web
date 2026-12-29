@@ -54,6 +54,8 @@ let otp,
   signup = false;
 
 window.__getProducts = () => products;
+window.shopDate = indiaDate;
+window.totalDue = () => customers.reduce((total, c) => total + c.due, 0);
 window.__getSalesDays = () => salesDays;
 window.__isLoading = () => !loaded;
 
@@ -207,7 +209,7 @@ $("shareCard").addEventListener("click", async () => {
 });
 
 function showCustomers() {
-  $("cTotal").textContent = rs(customers.reduce((t, c) => t + c.due, 0));
+  $("cTotal").textContent = rs(window.totalDue());
   $("cList").innerHTML =
     customers
       .map(
@@ -448,11 +450,30 @@ $("gvGoogle").onclick = () => {
 };
 let resendTimer;
 const verifyButton = $("gvOtpForm").querySelector("button");
+function otpStep(active) {
+  for (const id of ["authTabs", "gvPhoneForm", "authSubtitle", "emailToggle"])
+    $(id).classList.toggle("hidden", active);
+  $("changeNumber").classList.toggle("hidden", !active);
+  $("gvOtpForm").classList.toggle("hidden", !active);
+  $("authTitle").textContent = active ? "Verify your number" : signup ? "Sign up" : "Log in to your dukan";
+  $("gvGoogleText").textContent = active
+    ? "Continue with Google"
+    : signup
+      ? "Sign up with Google"
+      : "Login with Google";
+  if (active) showEmail(false);
+}
+$("changeNumber").onclick = () => {
+  if (verifyButton.disabled) return;
+  resetOtp();
+  $("gvNum").focus();
+  $("gvNum").select();
+};
 function resetOtp() {
   clearInterval(resendTimer);
   otp = null;
   $("gvOtpForm").reset();
-  $("gvOtpForm").classList.add("hidden");
+  otpStep(false);
   $("gvSend").classList.remove("hidden");
   $("gvPhoneStatus").textContent = "";
   $("gvAuthMsg").textContent = "";
@@ -468,7 +489,7 @@ function countdown() {
   const tick = () => {
     const seconds = Math.ceil((until - Date.now()) / 1000);
     $("gvResend").disabled = seconds > 0;
-    $("gvResend").textContent = seconds > 0 ? "Resend OTP in " + seconds + "s" : "Resend OTP";
+    $("gvResend").textContent = seconds > 0 ? "Resend OTP in " + seconds + "s" : "Didn’t receive it? Resend OTP";
     if (seconds <= 0) clearInterval(resendTimer);
   };
   tick();
@@ -502,10 +523,10 @@ async function sendOtp(resending) {
     if (signal.aborted) return;
     otp = result;
     $("gvOtpForm").reset();
-    $("gvOtpForm").classList.remove("hidden");
+    otpStep(true);
     $("gvSend").classList.add("hidden");
     $("gvPhoneStatus").textContent =
-      "OTP sent to +91 ••••••" + number.slice(-4) + ". Edit the number to change it.";
+      "Check your SMS for the code requested for +91 ••••••" + number.slice(-4) + ".";
     countdown();
     $("gvOtp").focus();
   } catch (err) {
