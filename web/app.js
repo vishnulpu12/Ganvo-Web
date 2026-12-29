@@ -3,6 +3,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/fireba
 import {
   getAuth,
   GoogleAuthProvider,
+  signInWithCredential,
   signInWithPopup,
   RecaptchaVerifier,
   signInWithPhoneNumber,
@@ -73,7 +74,7 @@ window.productNameKey = (name) => name.normalize("NFKC").trim().replace(/\s+/g, 
 window.__shopSaveProduct = async (product, photo, existingId) => {
   const catalog = userRef("data/products");
   const id = existingId || push(catalog).key;
-  const photoRef = photo ? userRef("productPhotos/" + id) : null;
+  const photoRef = photo !== undefined && photo !== null ? userRef("productPhotos/" + id) : null;
   const nameKey = window.productNameKey(product.name);
   let reason = "";
   const result = await runTransaction(
@@ -93,7 +94,13 @@ window.__shopSaveProduct = async (product, photo, existingId) => {
         reason = "A product with that name already exists. Use a different name.";
         return;
       }
-      return { ...entries, [id]: { ...entries[id], ...product } };
+      if (product.barcode && Object.entries(entries).some(([key, item]) => key !== id && item.barcode === product.barcode)) {
+        reason = "This barcode is linked to another product.";
+        return;
+      }
+      const updated = { ...entries[id], ...product };
+      if (!updated.barcode) delete updated.barcode;
+      return { ...entries, [id]: updated };
     },
     { applyLocally: false },
   );
@@ -103,7 +110,7 @@ window.__shopSaveProduct = async (product, photo, existingId) => {
   }
   if (photoRef) {
     try {
-      await set(photoRef, photo);
+      await set(photoRef, photo || null);
     } catch {
       return { warning: "Product saved without its photo. Check that the current Firebase rules are published." };
     }
@@ -539,9 +546,27 @@ $("authForm").addEventListener("submit", async (event) => {
     $("authSubmit").disabled = false;
   }
 });
-$("gvGoogle").onclick = () => {
+$("gvGoogle").onclick = async () => {
   $("gvAuthMsg").textContent = "";
-  signInWithPopup(auth, new GoogleAuthProvider()).catch(authError);
+  const { signal } = session;
+  $("gvGoogle").disabled = true;
+  try {
+    if (window.androidRequest) {
+      const token = await window.androidRequest("google");
+      if (!signal.aborted) await signInWithCredential(auth, GoogleAuthProvider.credential(token));
+    } else {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+    }
+  } catch (error) {
+    if (signal.aborted || error.message === "cancelled") return;
+    if (error.message === "no-account")
+      $("gvAuthMsg").textContent = "Add a Google account in Android Settings and try again, or use email.";
+    else if (window.androidRequest && !error.code)
+      $("gvAuthMsg").textContent = "Google sign-in could not start. Check Google Play services or use email.";
+    else authError(error);
+  } finally {
+    $("gvGoogle").disabled = false;
+  }
 };
 let resendTimer;
 const verifyButton = $("gvOtpForm").querySelector("button");

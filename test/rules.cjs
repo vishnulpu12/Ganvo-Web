@@ -97,6 +97,8 @@ const paid = database(rules, { users: { A: { info: { ...info, createdAt: 1 }, pl
 check(paid.update(uid + "/info", { shop: "Renamed" }), true);
 check(paid.write(uid + "/plan", "free"), false);
 check(paid.write(uid + "/data/products/p2", product), true);
+check(owner.write(uid + "/data/products/p1/barcode", "00001234"), true);
+check(owner.write(uid + "/data/products/p1/barcode", "bad/barcode"), false);
 const phoneDb = initial.as({ uid: "A", token: { phone_number: "+919000000000" } });
 check(phoneDb.update(uid, { info, plan: "free" }), false);
 const phoneProfile = check(

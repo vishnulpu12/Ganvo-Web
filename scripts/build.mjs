@@ -2,8 +2,10 @@ import { copyFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 
 await mkdir("public/fonts", { recursive: true });
 await copyFile("index.html", "public/index.html");
+await copyFile("web/google.svg", "public/google.svg");
 for (const script of [
   "app.js",
+  "android.js",
   "ledger.js",
   "assistant.js",
   "product-photo-picker.js",

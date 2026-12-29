@@ -379,7 +379,7 @@ window.renderAll = function renderAll() {
               '<span class="px-2 py-0.5 rounded bg-ochre-tint border border-ochre-border font-mono text-[10px] font-semibold text-ochre-ink">Slow Moving</span>';
           }
           return `
-      <tr data-product-name="${escapeHtml(p.name.toLowerCase())}" data-category="${escapeHtml(categoryKey(p.category))}" class="hover:bg-paper/80 transition-colors">
+      <tr data-product-name="${escapeHtml(p.name.toLowerCase())}" data-barcode="${escapeHtml((p.barcode || "").toLowerCase())}" data-category="${escapeHtml(categoryKey(p.category))}" class="hover:bg-paper/80 transition-colors">
         <td class="py-3 px-5 font-medium text-ink">
           <div class="flex items-center gap-2.5">
             ${productMonogram(p)}
@@ -421,7 +421,7 @@ window.renderAll = function renderAll() {
               '<span class="px-2 py-0.5 rounded bg-ochre-tint border border-ochre-border font-mono text-[10px] font-semibold text-ochre-ink">Hold Order</span>';
           }
           return `
-      <tr data-product-name="${escapeHtml(p.name.toLowerCase())}" data-category="${escapeHtml(categoryKey(p.category))}" class="hover:bg-paper/80 transition-colors">
+      <tr data-product-name="${escapeHtml(p.name.toLowerCase())}" data-barcode="${escapeHtml((p.barcode || "").toLowerCase())}" data-category="${escapeHtml(categoryKey(p.category))}" class="hover:bg-paper/80 transition-colors">
         <td class="py-3 px-5 font-medium text-ink">
           <div class="flex items-center gap-2.5">
             ${productMonogram(p)}
@@ -625,6 +625,7 @@ function openModal(item = null) {
   editingProductId = item?.id ?? null;
   document.getElementById("productDialogTitle").textContent = item ? "Edit product" : "Add product";
   document.getElementById("newName").value = item?.name ?? "";
+  document.getElementById("newBarcode").value = item?.barcode ?? "";
   document.getElementById("newPrice").value = item?.price ?? "";
   document.getElementById("newStock").value = "";
   const categories = catalogCategories();
@@ -633,9 +634,9 @@ function openModal(item = null) {
   categoryName.value = "";
   toggleCategoryName();
   document.getElementById("openingStockField").hidden = !!item;
-  document.getElementById("productPhotoFields").hidden = !!item;
+  document.getElementById("productPhotoFields").hidden = !!item && !window.androidRequest;
   document.getElementById("productError").textContent = "";
-  window.resetProductPhotos?.();
+  window.resetProductPhotos?.(item?.photo);
   save.textContent = item ? "Save changes" : "Save product";
   document.getElementById("modalBg").classList.add("open");
   document.getElementById("newName").focus();
@@ -682,8 +683,18 @@ async function addProduct() {
   const signal = window.shopSignal;
   try {
     const product = { name, category, price: Number(price.value) };
+    if (window.androidRequest) {
+      product.barcode = document.getElementById("newBarcode").value.trim();
+      if (product.barcode && !validBarcode(product.barcode)) {
+        error.textContent = "Enter a valid barcode up to 80 characters.";
+        return;
+      }
+    }
     if (!id) Object.assign(product, { stock: Number(stock.value), unitsSold: 0 });
-    const result = await window.__shopSaveProduct(product, id ? "" : window.chosenProductPhoto?.(), id);
+    const selected = window.chosenProductPhoto?.() || "";
+    const original = products().find((item) => item.id === id)?.photo || "";
+    const changed = id ? window.androidRequest && selected !== original : !!selected;
+    const result = await window.__shopSaveProduct(product, changed ? selected : undefined, id);
     if (signal.aborted) return;
     if (result.error) {
       error.textContent = result.error;
@@ -701,6 +712,36 @@ async function addProduct() {
     btn.disabled = false;
   }
 }
+
+const validBarcode = (value) => /^[0-9A-Za-z._+-]{1,80}$/.test(value);
+async function scanBarcode(linking) {
+  const signal = window.shopSignal;
+  try {
+    const code = await window.androidRequest("scan");
+    if (signal.aborted) return;
+    if (!validBarcode(code)) return showToast("Unsupported barcode.", "error");
+    if (linking) {
+      if (document.getElementById("modalBg").classList.contains("open"))
+        document.getElementById("newBarcode").value = code;
+      return;
+    }
+    const matches = products().filter((item) => item.barcode === code);
+    if (matches.length === 1) {
+      recordSale(matches[0].id);
+    } else if (!matches.length) {
+      if (confirm("Unlinked barcode. Add a new product? You can also link an existing item in Stock & Restock.")) {
+        showPage("inventory");
+        openModal();
+        document.getElementById("newBarcode").value = code;
+      }
+    } else showToast("Several products share this barcode. Edit them in Stock & Restock.", "error");
+  } catch (error) {
+    if (!signal.aborted && error.message !== "cancelled")
+      showToast("Could not scan. Check camera permission and try again.", "error");
+  }
+}
+document.getElementById("scanBill").onclick = () => scanBarcode(false);
+document.getElementById("scanProduct").onclick = () => scanBarcode(true);
 
 // Counter billing
 const saleField = (name) => document.getElementById("sale" + name);
@@ -923,7 +964,8 @@ function filterTable(page) {
   const category = document.getElementById(page + "Category").value;
   let found = false;
   document.querySelectorAll("#" + page + " [data-product-name]").forEach((row) => {
-    const match = (!q || row.dataset.productName.includes(q)) && (!category || row.dataset.category === category);
+    const matchesSearch = !q || row.dataset.productName.includes(q) || row.dataset.barcode.includes(q);
+    const match = matchesSearch && (!category || row.dataset.category === category);
     row.hidden = !match;
     if (match) found = true;
   });

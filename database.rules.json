@@ -57,6 +57,9 @@
               "category": {
                 ".validate": "newData.isString() && newData.val().length <= 99"
               },
+              "barcode": {
+                ".validate": "newData.isString() && newData.val().matches(/^[0-9A-Za-z._+-]{1,80}$/)"
+              },
               "emoji": {
                 ".validate": "newData.isString() && newData.val().length <= 24"
               },

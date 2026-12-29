@@ -11,6 +11,7 @@
 
     <link rel="stylesheet" href="./ganvo.css" />
     <script defer src="./chart.umd.min.js"></script>
+    <script defer src="./android.js"></script>
     <script defer src="./ledger.js"></script>
     <script type="module" src="./product-photo-picker.js"></script>
     <script type="module" src="./app.js"></script>
@@ -316,7 +317,7 @@
                 id="gvGoogle"
                 class="w-full h-11 flex items-center justify-center gap-2 rounded-lg border border-rule bg-surface text-sm font-semibold text-ink"
               >
-                <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="" width="18" height="18" /><span
+                <img src="/google.svg" alt="" width="18" height="18" /><span
                   id="gvGoogleText"
                   >Login with Google</span
                 ></button
@@ -703,6 +704,9 @@
                   Add products to one bill, then choose the customer at checkout.
                 </p>
               </div>
+              <button type="button" hidden id="scanBill" class="min-h-11 px-4 rounded-lg bg-terracotta text-white font-semibold text-sm">
+                Scan product barcode
+              </button>
             </div>
 
             <div id="cartBar" hidden class="sticky top-2 z-10 [&:not([hidden])]:flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rule bg-surface p-3 shadow-sheet">
@@ -1399,6 +1403,14 @@
               class="w-full px-3 py-2 text-sm bg-paper border border-rule rounded-lg focus:bg-surface focus:border-terracotta outline-none"
             />
           </div>
+          <div id="barcodeField" hidden class="col-span-2">
+            <label for="newBarcode" class="block font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-secondary mb-1">Barcode (optional)</label>
+            <div class="flex gap-2">
+              <input id="newBarcode" maxlength="80" autocomplete="off" spellcheck="false" autocapitalize="off"
+                class="min-w-0 flex-1 px-3 py-2 text-sm bg-paper border border-rule rounded-lg" />
+              <button id="scanProduct" type="button" class="photo-option">Scan</button>
+            </div>
+          </div>
           <fieldset id="productPhotoFields" class="col-span-2 rounded-lg border border-rule p-3">
             <legend class="px-1 text-sm font-semibold">Product photo</legend>
             <p id="photoMessage" role="status" class="mb-2 text-xs text-ink-secondary">Upload a photo of your product, or leave it blank.</p>
@@ -1406,6 +1418,7 @@
             <div class="mt-2 flex flex-wrap gap-2">
               <button type="button" id="photoNone" aria-pressed="true" class="photo-option">None</button>
               <button type="button" id="pickProductPhoto" class="photo-option">Upload photo</button>
+              <button type="button" id="cameraPhoto" hidden class="photo-option">Camera</button>
               <input id="productPhotoUpload" type="file" accept="image/*" hidden />
             </div>
           </fieldset>

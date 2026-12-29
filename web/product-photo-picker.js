@@ -9,12 +9,12 @@ let photo = "";
 let revision = 0;
 let pending = false;
 
-window.resetProductPhotos = () => {
+window.resetProductPhotos = (saved = "") => {
   revision++;
   pending = false;
   upload.value = "";
   message.textContent = "Upload a photo of your product, or leave it blank.";
-  selectPhoto("");
+  selectPhoto(saved || "");
 };
 
 function selectPhoto(value) {
@@ -27,7 +27,27 @@ function selectPhoto(value) {
 window.chosenProductPhoto = () => photo;
 window.productPhotoUrl = productPhotoUrl;
 
-byId("photoNone").onclick = window.resetProductPhotos;
+byId("photoNone").onclick = () => window.resetProductPhotos();
+byId("cameraPhoto").onclick = async () => {
+  const current = ++revision;
+  pending = true;
+  save.disabled = true;
+  try {
+    const captured = await window.androidRequest("camera");
+    if (current !== revision) return;
+    if (!productPhotoUrl(captured)) throw new Error("invalid");
+    selectPhoto(captured);
+    message.textContent = "Camera photo selected.";
+  } catch (error) {
+    if (current === revision && error.message !== "cancelled")
+      message.textContent = "Check camera permission or upload a photo.";
+  } finally {
+    if (current === revision) {
+      pending = false;
+      selectPhoto(photo);
+    }
+  }
+};
 byId("pickProductPhoto").onclick = () => upload.click();
 
 upload.onchange = async () => {

@@ -21,7 +21,12 @@ export function onAuthStateChanged(_,cb) {
 export const signOut=()=>window.switchAccount(null);
 export async function signInWithEmailAndPassword(){ window.switchAccount("ownerA"); }
 export async function createUserWithEmailAndPassword(){ window.switchAccount("newShop"); }
-export class GoogleAuthProvider {}
+export class GoogleAuthProvider { static credential(token){return {token};} }
+export async function signInWithCredential(_,credential) {
+  if(credential.token!=='test-google-token')throw new Error("Wrong token");
+  window.credentialUsed=true;
+  window.switchAccount("ownerA");
+}
 export class RecaptchaVerifier { clear(){} }
 export async function signInWithPopup(){window.switchAccount("ownerB");}
 export async function signInWithPhoneNumber(_,phone){
@@ -48,7 +53,7 @@ function snap(value,key) {
 }
 const ledger={
   products:{
-    p0:{name:'Milk',stock:3,price:25,unitsSold:4,category:'Dairy',emoji:'<b>test</b>'},
+    p0:{name:'Milk',stock:3,price:25,unitsSold:4,category:'Dairy',emoji:'<b>test</b>',barcode:'00001234'},
     p1:{name:'Bread',stock:12,price:20,unitsSold:20,category:'Food'},
   },
   customers:{c1:{name:'Rita',phone:'',due:22}},
@@ -153,6 +158,7 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     ui('[data-nav="dashboard"]').click()
     expect(ui('#dashStats')).to_contain_text('₹22')
     ui('#recordSale').click()
+    expect(ui('#scanBill')).to_be_hidden()
     expect(ui('#productsSearch')).to_be_focused()
     ui('#productsCategory').select_option('dairy')
     expect(ui('#productTable tbody tr:visible')).to_have_count(1)
@@ -235,6 +241,7 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     ui('#addProdSubmitBtn').click()
     expect(ui('#modalBg')).to_be_hidden()
     assert page.evaluate('window.productWrite.p0.price')==29.50
+    assert page.evaluate('window.productWrite.p0.barcode')=='00001234'
     assert page.evaluate('window.productWrite.p0.stock')==3
     assert page.evaluate('window.productWrite.p0.unitsSold')==4
     ui('#inventory button[onclick="openModal()"]').click()
@@ -393,6 +400,56 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     ui('#authSubmit').click()
     expect(ui('#productTable tbody tr')).to_have_count(2)
     logout()
+    page.set_viewport_size({"width":360,"height":780})
+    page.add_init_script("""window.GanvoAndroid={
+      postMessage(raw) {
+        const {id,action}=JSON.parse(raw);
+        const response=window.responses.shift();
+        if(action!==response.action) throw new Error('Unexpected native action');
+        this.onmessage({data:JSON.stringify({id, ...response})});
+      }
+    };
+    window.responses=[
+      {action:'google',error:'cancelled'}, {action:'google',value:'test-google-token'},
+      {action:'scan',value:'00001234'}, {action:'scan',value:'00001234'},
+      {action:'scan',value:'00001234'}, {action:'scan',value:'00009999'},
+      {action:'camera',error:'permission'}, {action:'camera',value:'data:image/jpeg;base64,YQ=='}
+    ]""")
+    page.reload(wait_until='domcontentloaded')
+    page.evaluate("window.ready=true; pending.forEach(fn=>fn()); switchAccount(null)")
+    expect(ui('#gvGoogle')).to_be_visible()
+    ui('#gvNum').fill('9000000000')
+    ui('#gvSend').click()
+    expect(ui('#gvOtpForm')).to_be_visible()
+    assert page.evaluate('ganvoBack()')
+    expect(ui('#gvPhoneForm')).to_be_visible()
+    ui('#gvGoogle').click()
+    expect(ui('#gvGoogle')).to_be_enabled()
+    ui('#gvGoogle').click()
+    expect(ui('#appRoot')).to_be_visible()
+    assert page.evaluate('window.credentialUsed')
+    ui('[data-mnav="products"]').click()
+    ui('#scanBill').click()
+    ui('#scanBill').click()
+    expect(ui('#cartSummary')).to_have_text('2 units · ₹50')
+    ui('[data-mnav="inventory"]').click()
+    ui('#inventory button[onclick="openModal()"]').click()
+    ui('#newName').fill('Curd')
+    ui('#newPrice').fill('45')
+    ui('#newStock').fill('5')
+    ui('#scanProduct').click()
+    expect(ui('#newBarcode')).to_have_value('00001234')
+    ui('#addProdSubmitBtn').click()
+    expect(ui('#productError')).to_contain_text('linked to another product')
+    ui('#scanProduct').click()
+    ui('#cameraPhoto').click()
+    expect(ui('#photoMessage')).to_contain_text('permission')
+    ui('#cameraPhoto').click()
+    expect(ui('#photoMessage')).to_contain_text('Camera photo selected')
+    ui('#addProdSubmitBtn').click()
+    expect(ui('#modalBg')).to_be_hidden()
+    assert page.evaluate('productWrite.newProduct.barcode')=='00009999'
+    assert page.evaluate('savedPhoto[1]')=='data:image/jpeg;base64,YQ=='
     assert not errors, errors
     print("PASS: account switching, phone errors and retry, signup, history, search, districts, sales, stock, credit, Quick Queries, prepaid chat and mobile checkout")
     browser.close()
