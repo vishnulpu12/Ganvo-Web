@@ -1,8 +1,15 @@
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 
 await mkdir("public/fonts", { recursive: true });
 await copyFile("index.html", "public/index.html");
-for (const script of ["app.js", "ledger.js", "assistant.js"]) {
+for (const script of [
+  "app.js",
+  "ledger.js",
+  "assistant.js",
+  "product-photo-picker.js",
+  "product-photo-matching.js",
+  "verified-product-packs.json",
+]) {
   await copyFile("web/" + script, "public/" + script);
 }
 for (const [family, weights] of Object.entries({
@@ -34,3 +41,5 @@ await writeFile("public/districts.json", JSON.stringify(districts));
 await copyFile("node_modules/india-regions/DATA_LICENSE.md", "public/districts-LICENSE.md");
 
 await copyFile("server/plans.mjs", "public/plans.js");
+
+await cp("web/product-photos", "public/product-photos", { recursive: true });

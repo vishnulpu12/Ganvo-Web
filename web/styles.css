@@ -469,3 +469,47 @@ a:focus-visible {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.photo-option {
+  padding: 6px 12px;
+  border: 1px solid #ebc9ad;
+  border-radius: 8px;
+  font-size: 13px;
+}
+#photoChoices button {
+  width: 60px;
+  height: 60px;
+  overflow: hidden;
+  border: 1px solid #ebc9ad;
+  border-radius: 8px;
+}
+#photoChoices img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+#photoChoices button[aria-pressed="true"],
+.photo-option[aria-pressed="true"] {
+  outline: 2px solid #c2410c;
+  outline-offset: 2px;
+}
+.product-photo {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+.product-photo img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  background: white;
+}
+#modalBg .modal-card {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}

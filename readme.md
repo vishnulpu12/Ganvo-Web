@@ -27,6 +27,12 @@ Checkout stays disabled until all four secrets/settings and working Firebase Adm
 
 Each pack starts when Ganvo confirms capture. Purchases overlap and use credits expiring soonest first. At month end, the corresponding date is clamped to the final day in IST. There are no automatic renewals. One successful custom shop report spends one credit. Failed, off-topic, unsupported and empty reports release the credit. In-flight requests reserve credits for up to two minutes. Quick Queries use the signed-in shop’s ledger in the browser and make no Gemini call. Handle refunds and corresponding credit adjustments manually in Razorpay and the server-only ledger.
 
+## Product photos
+
+Publish the current `database.rules.json` before saving products with photos. The owner-only `users/{uid}/productPhotos/{productId}` field stores a bundled image filename or a compressed JPEG thumbnail. Saving without a photo uses the existing product write. Upload accepts photos supported by the browser and converts them to a thumbnail up to 160 pixels across.
+
+The starter suggestions cover milk, atta, dahi, rice, biscuits and cooking oil. The generic images are generated illustrations in a photographic style. Provide approved branded pack photos in `web/product-photos/` and add entries to `web/verified-product-packs.json` only after verifying the pack, printed MRP and image rights. Each entry has `aliases`, integer `mrpPaise`, and a list of up to three local WebP filenames under `photos`. Include a pack size in the aliases if the brand and price alone are ambiguous. The catalog starts empty. If there is no verified match, the form offers None and Upload.
+
 ## Firebase Realtime Database
 
 Ganvo uses the [smartaishop-2ffc9 Realtime Database](https://console.firebase.google.com/project/smartaishop-2ffc9/database) in asia-southeast1. In **Realtime Database → Rules**, review any existing rules for other apps, paste the entire [database.rules.json](database.rules.json) and choose **Publish**. Publishing replaces the rules for this database. GitHub and Netlify deploys do not publish Firebase rules. The CLI equivalent is below.

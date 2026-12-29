@@ -64,8 +64,21 @@ function userRef(path = "") {
   return ref(db, `users/${currentUser.uid}${path ? "/" + path : ""}`);
 }
 
-window.__shopAddProduct = (product) => push(userRef("data/products"), product);
-window.__shopDeleteProduct = (id) => remove(userRef("data/products/" + id));
+window.__shopAddProduct = (product, photo) => {
+  if (!photo) return push(userRef("data/products"), product);
+  const { key } = push(userRef("data/products"));
+  return update(userRef(), {
+    ["data/products/" + key]: product,
+    ["productPhotos/" + key]: photo,
+  });
+};
+window.__shopDeleteProduct = (id) => {
+  if (!products.find((p) => p.id === id)?.photo) return remove(userRef("data/products/" + id));
+  return update(userRef(), {
+    ["data/products/" + id]: null,
+    ["productPhotos/" + id]: null,
+  });
+};
 window.__shopRestock = (p, qty) => update(userRef("data/products/" + p.id), { stock: increment(qty) });
 window.__shopRecordSale = async (item, qty) => {
   const today = indiaDate();
@@ -301,6 +314,10 @@ function listenToShop(user) {
           Number.isSafeInteger(p.stock) &&
           Number.isSafeInteger(p.unitsSold),
       );
+      const photos = snapshot.child("productPhotos");
+      products.forEach((product) => {
+        product.photo = photos.child(product.id).val();
+      });
       customers = rows(snapshot.child("data/customers")).filter(
         (c) => typeof c.name === "string" && Number.isFinite(c.due) && c.due >= 0,
       );

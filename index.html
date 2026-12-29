@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="./ganvo.css" />
     <script defer src="./chart.umd.min.js"></script>
     <script defer src="./ledger.js"></script>
+    <script type="module" src="./product-photo-picker.js"></script>
     <script type="module" src="./app.js"></script>
   </head>
   <body class="min-h-screen flex flex-col border-t-[3px] border-terracotta">
@@ -1379,6 +1380,17 @@
               class="w-full px-3 py-2 text-sm bg-paper border border-rule rounded-lg focus:bg-surface focus:border-terracotta outline-none"
             />
           </div>
+          <fieldset class="col-span-2 rounded-lg border border-rule p-3">
+            <legend class="px-1 text-sm font-semibold">Product photo</legend>
+            <p id="photoMessage" role="status" class="mb-2 text-xs text-ink-secondary">Enter a product name to see suggestions.</p>
+            <div id="photoChoices" class="flex flex-wrap gap-2"></div>
+            <img id="photoPreview" hidden alt="Selected product photo" class="mt-2 h-16 w-16 rounded border border-rule object-contain" />
+            <div class="mt-2 flex flex-wrap gap-2">
+              <button type="button" id="photoNone" aria-pressed="true" class="photo-option">None</button>
+              <button type="button" id="pickProductPhoto" class="photo-option">Upload photo</button>
+              <input id="productPhotoUpload" type="file" accept="image/*" hidden />
+            </div>
+          </fieldset>
           <div class="col-span-2">
             <label for="newCat" class="block font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-secondary mb-1"
               >Category</label

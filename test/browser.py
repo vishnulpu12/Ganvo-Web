@@ -36,7 +36,7 @@ export const ref=(_,path)=>path;
 export const increment=n=>({".sv":{increment:n}});
 export const serverTimestamp=()=>({".sv":"timestamp"});
 export function remove(){}
-export async function push(path,value){window.added=[path,value];}
+export function push(path,value){if(value===undefined) return {key:"newProduct"}; window.added=[path,value]; return Promise.resolve();}
 export async function update(path,value){window.updated=[path,value];}
 function snap(value,key) {
   return {
@@ -184,6 +184,25 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     ui('#restockQtyInput').fill('9')
     ui('#restockConfirmBtn').click()
     assert page.evaluate('window.updated')==['users/ownerA/data/products/p0',{'stock':{'.sv':{'increment':9}}}]
+    ui('#products button[onclick="openModal()"]').click()
+    ui('#newName').fill('Milk')
+    expect(ui('#photoChoices button')).to_have_count(3)
+    ui('#photoChoices button').nth(1).click()
+    expect(ui('#photoPreview')).to_have_attribute('src','./product-photos/milk-2.webp')
+    ui('#addProdSubmitBtn').click()
+    assert page.evaluate('window.updated[1]["productPhotos/newProduct"]')=='milk-2.webp'
+    ui('#products button[onclick="openModal()"]').click()
+    ui('#newName').fill('Parle-G ₹5')
+    expect(ui('#photoMessage')).to_contain_text('No matching photo')
+    ui('#photoNone').click()
+    ui('#addProdSubmitBtn').click()
+    assert page.evaluate('window.added[1].name')=='Parle-G ₹5'
+    ui('#products button[onclick="openModal()"]').click()
+    ui('#newName').fill('Local chutney')
+    ui('#productPhotoUpload').set_input_files('web/product-photos/milk-1.webp')
+    expect(ui('#photoMessage')).to_contain_text('Uploaded photo selected')
+    ui('#addProdSubmitBtn').click()
+    assert page.evaluate('window.updated[1]["productPhotos/newProduct"].startsWith("data:image/jpeg;base64,")')
     ui('[data-nav="customers"]').click()
     expect(ui('#cTotal')).to_have_text('₹22')
     ui('#cName').fill('Vijay')

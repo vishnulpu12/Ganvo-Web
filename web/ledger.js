@@ -108,7 +108,10 @@ function productMonogram(p) {
   const cls = Object.hasOwn(catStyles, p.category)
     ? catStyles[p.category]
     : "bg-paper border-rule text-ink-secondary";
-  return `<span class="w-7 h-7 rounded-md border ${cls} font-mono text-[10px] font-semibold inline-flex items-center justify-center shrink-0 tracking-tight">${escapeHtml(code)}</span>`;
+  const monogram = `<span class="w-7 h-7 rounded-md border ${cls} font-mono text-[10px] font-semibold inline-flex items-center justify-center shrink-0 tracking-tight">${escapeHtml(code)}</span>`;
+  const url = window.productPhotoUrl?.(p.photo);
+  if (!url) return monogram;
+  return `<span class="product-photo">${monogram}<img src="${url}" alt="" loading="lazy" onerror="this.remove()"></span>`;
 }
 
 function products() {
@@ -580,10 +583,13 @@ function renderCharts() {
 // Add Product Modal
 function openModal() {
   document.getElementById("modalBg").classList.add("open");
-  setTimeout(() => document.getElementById("newName").focus(), 40);
+  const name = document.getElementById("newName");
+  name.dispatchEvent(new Event("input"));
+  setTimeout(() => name.focus(), 40);
 }
 function closeModal() {
   document.getElementById("modalBg").classList.remove("open");
+  window.resetProductPhotos?.();
 }
 async function addProduct() {
   const name = document.getElementById("newName").value.trim();
@@ -595,6 +601,8 @@ async function addProduct() {
   const stock = document.getElementById("newStock");
   if (!price.reportValidity() || !stock.reportValidity()) return;
   const btn = document.getElementById("addProdSubmitBtn");
+  if (btn.disabled) return;
+  btn.dataset.saving = "true";
   btn.disabled = true;
   const signal = window.shopSignal;
   try {
@@ -605,7 +613,7 @@ async function addProduct() {
       stock: Math.max(0, +document.getElementById("newStock").value || 0),
       unitsSold: 0,
     };
-    await window.__shopAddProduct(p);
+    await window.__shopAddProduct(p, window.chosenProductPhoto?.());
     if (signal.aborted) return;
     closeModal();
     ["newName", "newPrice", "newStock"].forEach((id) => (document.getElementById(id).value = ""));
@@ -613,6 +621,7 @@ async function addProduct() {
   } catch {
     if (!signal.aborted) showToast("Could not save this product.", "error");
   } finally {
+    delete btn.dataset.saving;
     btn.disabled = false;
   }
 }
