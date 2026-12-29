@@ -16,6 +16,7 @@ import {
   ref,
   push,
   update,
+  set,
   remove,
   onValue,
   runTransaction,
@@ -64,13 +65,47 @@ function userRef(path = "") {
   return ref(db, `users/${currentUser.uid}${path ? "/" + path : ""}`);
 }
 
-window.__shopAddProduct = (product, photo) => {
-  if (!photo) return push(userRef("data/products"), product);
-  const { key } = push(userRef("data/products"));
-  return update(userRef(), {
-    ["data/products/" + key]: product,
-    ["productPhotos/" + key]: photo,
-  });
+window.productNameKey = (name) => name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+
+window.__shopSaveProduct = async (product, photo, existingId) => {
+  const catalog = userRef("data/products");
+  const id = existingId || push(catalog).key;
+  const photoRef = photo ? userRef("productPhotos/" + id) : null;
+  const nameKey = window.productNameKey(product.name);
+  let reason = "";
+  const result = await runTransaction(
+    catalog,
+    (current) => {
+      reason = "";
+      // On a cold cache a null proposal allows Firebase to retry with the server data.
+      if (current === null && existingId) return null;
+      const entries = current ?? {};
+      if (existingId && !entries[id]) {
+        reason = "This product was removed. Refresh the stock list.";
+        return;
+      }
+      if (
+        Object.entries(entries).some(([key, item]) => key !== id && window.productNameKey(item.name) === nameKey)
+      ) {
+        reason = "A product with that name already exists. Use a different name.";
+        return;
+      }
+      return { ...entries, [id]: { ...entries[id], ...product } };
+    },
+    { applyLocally: false },
+  );
+  if (reason) return { error: reason };
+  if (!result.committed || !result.snapshot.child(id).exists()) {
+    return { error: "Could not save this product. Try again." };
+  }
+  if (photoRef) {
+    try {
+      await set(photoRef, photo);
+    } catch {
+      return { warning: "Product saved without its photo. Check that the current Firebase rules are published." };
+    }
+  }
+  return {};
 };
 window.__shopDeleteProduct = (id) => {
   if (!products.find((p) => p.id === id)?.photo) return remove(userRef("data/products/" + id));

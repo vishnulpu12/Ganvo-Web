@@ -8,7 +8,6 @@ for (const script of [
   "assistant.js",
   "product-photo-picker.js",
   "product-photo-matching.js",
-  "verified-product-packs.json",
 ]) {
   await copyFile("web/" + script, "public/" + script);
 }

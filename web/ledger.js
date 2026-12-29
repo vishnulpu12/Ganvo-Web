@@ -395,20 +395,12 @@ window.renderAll = function renderAll() {
             class="px-2.5 py-1 rounded-md bg-terracotta hover:bg-terracotta-hover text-white font-mono text-[11px] font-semibold transition-colors">
             + Sell
           </button>
-          <button onclick="openRestockModal(this.dataset.id)" data-id="${escapeHtml(p.id)}"
-            class="px-2.5 py-1 rounded-md bg-surface hover:bg-paper border border-rule font-mono text-[11px] font-semibold text-ink transition-colors">
-            + Stock
-          </button>
-          <button onclick="openDeleteModal(this.dataset.id)" aria-label="Remove SKU" data-id="${escapeHtml(p.id)}" title="Remove SKU"
-            class="p-1 rounded-md hover:bg-crimson-tint text-ink-muted hover:text-crimson-ink transition-colors inline-flex items-center justify-center align-middle">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
         </td>
       </tr>
     `;
         })
         .join("")
-    : `<tr><td colspan="7" class="py-10 text-center text-xs text-ink-muted">No products in catalog. Click <strong>+ Add New Product</strong> to start.</td></tr>`;
+    : `<tr><td colspan="7" class="py-10 text-center text-xs text-ink-muted">No products yet. Add products under Stock &amp; Restock.</td></tr>`;
 
   // 6. Stock & Restock Table
   document.getElementById("invBody").innerHTML = ps.length
@@ -441,6 +433,10 @@ window.renderAll = function renderAll() {
         <td class="py-3 px-4">${rec}</td>
         <td class="py-3 px-5 text-right whitespace-nowrap space-x-1.5">
           <button onclick="openRestockModal(this.dataset.id)" data-id="${escapeHtml(p.id)}" class="px-2.5 py-1 rounded-md bg-emerald-tint hover:bg-emerald-100 border border-emerald-border font-mono text-[11px] font-semibold text-emerald-ink transition-colors">+ Add Stock</button>
+          <button onclick="openEditProduct(this.dataset.id)" data-id="${escapeHtml(p.id)}" aria-label="Edit product" title="Edit product"
+            class="p-1.5 rounded-md hover:bg-paper text-ink-secondary inline-flex items-center justify-center align-middle">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19h9M4 20l1-5L16 4l4 4L9 19l-5 1ZM14 6l4 4"/></svg>
+          </button>
           <button onclick="openDeleteModal(this.dataset.id)" aria-label="Remove SKU" data-id="${escapeHtml(p.id)}" class="p-1 rounded-md hover:bg-crimson-tint text-ink-muted hover:text-crimson-ink transition-colors inline-flex items-center justify-center align-middle">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
@@ -580,46 +576,79 @@ function renderCharts() {
   }
 }
 
-// Add Product Modal
-function openModal() {
+// Stock catalog editor
+let editingProductId = null;
+function openModal(item = null) {
+  const save = document.getElementById("addProdSubmitBtn");
+  if (save.dataset.saving === "true") return;
+  editingProductId = item?.id ?? null;
+  document.getElementById("productDialogTitle").textContent = item ? "Edit product" : "Add product";
+  document.getElementById("newName").value = item?.name ?? "";
+  document.getElementById("newPrice").value = item?.price ?? "";
+  document.getElementById("newStock").value = "";
+  const category = document.getElementById("newCat");
+  category.querySelector("[data-legacy]")?.remove();
+  if (item?.category && !Array.from(category.options).some((option) => option.value === item.category)) {
+    const option = new Option(item.category, item.category);
+    option.dataset.legacy = "true";
+    category.add(option);
+  }
+  category.value = item?.category || "Grocery";
+  document.getElementById("openingStockField").hidden = !!item;
+  document.getElementById("productPhotoFields").hidden = !!item;
+  document.getElementById("productError").textContent = "";
+  window.resetProductPhotos?.();
+  save.textContent = item ? "Save changes" : "Save product";
   document.getElementById("modalBg").classList.add("open");
-  const name = document.getElementById("newName");
-  name.dispatchEvent(new Event("input"));
-  setTimeout(() => name.focus(), 40);
+  document.getElementById("newName").focus();
+}
+function openEditProduct(id) {
+  const item = products().find((product) => product.id === id);
+  if (item) openModal(item);
 }
 function closeModal() {
   document.getElementById("modalBg").classList.remove("open");
+  editingProductId = null;
   window.resetProductPhotos?.();
 }
 async function addProduct() {
-  const name = document.getElementById("newName").value.trim();
-  if (!name) {
-    showToast("Please enter a product name.", "error");
+  const name = document.getElementById("newName").value.trim().replace(/\s+/g, " ");
+  const error = document.getElementById("productError");
+  const id = editingProductId;
+  error.textContent = "";
+  if (!name || name.length > 99) {
+    error.textContent = "Enter a product name up to 99 characters.";
+    return;
+  }
+  const nameKey = window.productNameKey(name);
+  if (products().some((product) => product.id !== id && window.productNameKey(product.name) === nameKey)) {
+    error.textContent = "A product with that name already exists. Use a different name.";
     return;
   }
   const price = document.getElementById("newPrice");
   const stock = document.getElementById("newStock");
-  if (!price.reportValidity() || !stock.reportValidity()) return;
+  if (!price.reportValidity() || (!id && !stock.reportValidity())) return;
   const btn = document.getElementById("addProdSubmitBtn");
   if (btn.disabled) return;
   btn.dataset.saving = "true";
   btn.disabled = true;
   const signal = window.shopSignal;
   try {
-    const p = {
-      name: name.slice(0, 99),
-      category: document.getElementById("newCat").value,
-      price: Math.max(0, +document.getElementById("newPrice").value || 0),
-      stock: Math.max(0, +document.getElementById("newStock").value || 0),
-      unitsSold: 0,
-    };
-    await window.__shopAddProduct(p, window.chosenProductPhoto?.());
+    const product = { name, category: document.getElementById("newCat").value, price: Number(price.value) };
+    if (!id) Object.assign(product, { stock: Number(stock.value), unitsSold: 0 });
+    const result = await window.__shopSaveProduct(product, id ? "" : window.chosenProductPhoto?.(), id);
     if (signal.aborted) return;
+    if (result.error) {
+      error.textContent = result.error;
+      return;
+    }
     closeModal();
-    ["newName", "newPrice", "newStock"].forEach((id) => (document.getElementById(id).value = ""));
-    showToast(`${p.name} added to register.`);
+    showToast(
+      result.warning || (id ? name + " updated." : name + " added."),
+      result.warning ? "error" : "success",
+    );
   } catch {
-    if (!signal.aborted) showToast("Could not save this product.", "error");
+    if (!signal.aborted) error.textContent = "Could not save this product.";
   } finally {
     delete btn.dataset.saving;
     btn.disabled = false;

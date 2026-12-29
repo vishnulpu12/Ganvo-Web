@@ -1,8 +1,6 @@
-import { productPhotoUrl, suggestProductPhotos } from "./product-photo-matching.js";
+import { productPhotoUrl } from "./product-photo-matching.js";
 
 const byId = (id) => document.getElementById(id);
-const nameInput = byId("newName");
-const choices = byId("photoChoices");
 const message = byId("photoMessage");
 const upload = byId("productPhotoUpload");
 const preview = byId("photoPreview");
@@ -10,13 +8,12 @@ const save = byId("addProdSubmitBtn");
 let photo = "";
 let revision = 0;
 let pending = false;
-let catalog;
 
 window.resetProductPhotos = () => {
   revision++;
   pending = false;
   upload.value = "";
-  choices.replaceChildren();
+  message.textContent = "Upload a photo of your product, or leave it blank.";
   selectPhoto("");
 };
 
@@ -25,64 +22,12 @@ function selectPhoto(value) {
   preview.hidden = !value;
   preview.src = productPhotoUrl(value) || "data:,";
   byId("photoNone").setAttribute("aria-pressed", String(!value));
-  for (const button of choices.querySelectorAll("button")) {
-    button.setAttribute("aria-pressed", String(button.dataset.photo === value));
-  }
   save.disabled = pending || save.dataset.saving === "true";
 }
 window.chosenProductPhoto = () => photo;
 window.productPhotoUrl = productPhotoUrl;
 
-async function suggest() {
-  const name = nameInput.value.trim();
-  const current = ++revision;
-  choices.replaceChildren();
-  pending = false;
-  if (!photo.startsWith("data:")) selectPhoto("");
-  else selectPhoto(photo);
-  message.textContent = name ? "Looking for photos…" : "Enter a product name to see suggestions.";
-  if (!name) return;
-  catalog ??= fetch("./verified-product-packs.json")
-    .then((response) => {
-      if (!response.ok) throw new Error("Catalog unavailable");
-      return response.json();
-    })
-    .catch(() => {
-      catalog = null;
-      return [];
-    });
-  const photos = suggestProductPhotos(name, await catalog);
-  if (current !== revision) return;
-  message.textContent = photos.length
-    ? "Choose a photo, or keep None."
-    : "No matching photo. Upload one or choose None.";
-  photos.forEach((value, i) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.photo = value;
-    button.setAttribute("aria-label", "Suggested photo " + (i + 1));
-    const image = document.createElement("img");
-    image.src = productPhotoUrl(value);
-    image.alt = "";
-    image.onerror = () => {
-      button.remove();
-      if (photo === value) selectPhoto("");
-      if (!choices.childElementCount) message.textContent = "Photos unavailable. Upload one or choose None.";
-    };
-    button.append(image);
-    button.onclick = () => selectPhoto(value);
-    choices.append(button);
-  });
-  selectPhoto(photo);
-}
-nameInput.addEventListener("input", suggest);
-byId("photoNone").onclick = () => {
-  revision++;
-  pending = false;
-  upload.value = "";
-  selectPhoto("");
-  if (!choices.childElementCount) suggest();
-};
+byId("photoNone").onclick = window.resetProductPhotos;
 byId("pickProductPhoto").onclick = () => upload.click();
 
 upload.onchange = async () => {

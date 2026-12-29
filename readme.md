@@ -31,7 +31,7 @@ Each pack starts when Ganvo confirms capture. Purchases overlap and use credits 
 
 Publish the current `database.rules.json` before saving products with photos. The owner-only `users/{uid}/productPhotos/{productId}` field stores a bundled image filename or a compressed JPEG thumbnail. Saving without a photo uses the existing product write. Upload accepts photos supported by the browser and converts them to a thumbnail up to 160 pixels across.
 
-The starter suggestions cover milk, atta, dahi, rice, biscuits and cooking oil. The generic images are generated illustrations in a photographic style. Provide approved branded pack photos in `web/product-photos/` and add entries to `web/verified-product-packs.json` only after verifying the pack, printed MRP and image rights. Each entry has `aliases`, integer `mrpPaise`, and a list of up to three local WebP filenames under `photos`. Include a pack size in the aliases if the brand and price alone are ambiguous. The catalog starts empty. If there is no verified match, the form offers None and Upload.
+New products offer None or Upload photo. Existing saved thumbnails still display. The stock catalog editor can change a product name, category and unit price. Rename any older duplicate entries from Stock & Restock. Names are compared without case or extra spaces.
 
 ## Firebase Realtime Database
 

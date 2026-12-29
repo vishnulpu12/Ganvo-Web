@@ -432,7 +432,7 @@
               <path d="m3.3 7 8.7 5 8.7-5" />
               <path d="M12 22V12" />
             </svg>
-            <span>Products &amp; Billing</span>
+            <span>Billing</span>
           </button>
 
           <button
@@ -698,21 +698,11 @@
           <section id="products" class="page-view hidden space-y-6">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-rule">
               <div>
-                <h1 class="font-display font-bold text-2xl text-ink tracking-tight">Products &amp; Billing Counter</h1>
+                <h1 class="font-display font-bold text-2xl text-ink tracking-tight">Billing</h1>
                 <p class="text-xs sm:text-sm text-ink-secondary mt-0.5">
-                  Use <strong>+ Sell</strong> to log counter bikri, or <strong>+ Stock</strong> when distributor maal arrives.
+                  Find an item and select <strong>Sell</strong> to record a sale.
                 </p>
               </div>
-              <button
-                onclick="openModal()"
-                class="px-4 py-2 rounded-lg bg-terracotta hover:bg-terracotta-hover text-white text-xs sm:text-sm font-semibold self-start sm:self-auto flex items-center gap-1.5 transition-colors"
-              >
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <line x1="12" y1="5" x2="12" y2="19" />
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                </svg>
-                <span>Add New Product</span>
-              </button>
             </div>
 
           <div class="relative max-w-md">
@@ -729,7 +719,7 @@
             <input
               id="productsSearch"
               aria-label="Search products for billing"
-              type="search" autocomplete="off"
+              type="text" inputmode="search" autocomplete="off"
               placeholder="Search products for billing..."
               oninput="filterTable('products')"
               class="w-full pl-9 pr-8 py-1.5 text-xs sm:text-sm bg-paper border border-rule rounded-lg focus:bg-surface focus:border-terracotta outline-none transition"
@@ -874,7 +864,7 @@
             <input
               id="inventorySearch"
               aria-label="Search stock by product name"
-              type="search" autocomplete="off"
+              type="text" inputmode="search" autocomplete="off"
               placeholder="Search stock by product name..."
               oninput="filterTable('inventory')"
               class="w-full pl-9 pr-8 py-1.5 text-xs sm:text-sm bg-paper border border-rule rounded-lg focus:bg-surface focus:border-terracotta outline-none transition"
@@ -1255,7 +1245,7 @@
                   </button>
                   <div id="helpBox" class="hidden mt-3 text-sm">
                     <p>
-                      Open Products &amp; Billing to record a sale or add stock. Use Quick Queries for free shop reports. Open Ganvo AI to unlock custom questions.
+                      Open Billing to record a sale and Stock &amp; Restock to manage products. Use Quick Queries for free shop reports. Open Ganvo AI to unlock custom questions.
                     </p>
                   </div>
                   <button
@@ -1358,7 +1348,7 @@
     >
       <div role="dialog" aria-modal="true" class="modal-card w-full max-w-md bg-surface border border-rule rounded-xl p-6 shadow-sheet">
         <div class="flex items-center justify-between pb-3 border-b border-rule">
-          <h3 class="font-display font-bold text-base text-ink">Add New SKU to Catalog</h3>
+          <h3 id="productDialogTitle" class="font-display font-bold text-base text-ink">Add product</h3>
           <button onclick="closeModal()" class="w-7 h-7 rounded hover:bg-paper text-ink-secondary flex items-center justify-center">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
               <line x1="18" y1="6" x2="6" y2="18" />
@@ -1380,10 +1370,9 @@
               class="w-full px-3 py-2 text-sm bg-paper border border-rule rounded-lg focus:bg-surface focus:border-terracotta outline-none"
             />
           </div>
-          <fieldset class="col-span-2 rounded-lg border border-rule p-3">
+          <fieldset id="productPhotoFields" class="col-span-2 rounded-lg border border-rule p-3">
             <legend class="px-1 text-sm font-semibold">Product photo</legend>
-            <p id="photoMessage" role="status" class="mb-2 text-xs text-ink-secondary">Enter a product name to see suggestions.</p>
-            <div id="photoChoices" class="flex flex-wrap gap-2"></div>
+            <p id="photoMessage" role="status" class="mb-2 text-xs text-ink-secondary">Upload a photo of your product, or leave it blank.</p>
             <img id="photoPreview" hidden alt="Selected product photo" class="mt-2 h-16 w-16 rounded border border-rule object-contain" />
             <div class="mt-2 flex flex-wrap gap-2">
               <button type="button" id="photoNone" aria-pressed="true" class="photo-option">None</button>
@@ -1421,7 +1410,7 @@
               class="w-full px-3 py-2 text-sm font-mono bg-paper border border-rule rounded-lg focus:bg-surface focus:border-terracotta outline-none tabular"
             />
           </div>
-          <div>
+          <div id="openingStockField">
             <label for="newStock" class="block font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-secondary mb-1"
               >Opening Stock</label
             >
@@ -1437,6 +1426,7 @@
           </div>
         </div>
 
+        <p id="productError" role="alert" class="mt-3 text-sm text-crimson-ink"></p>
         <div class="flex items-center justify-end gap-2 mt-6 pt-4 border-t border-rule">
           <button
             onclick="closeModal()"
@@ -1449,7 +1439,7 @@
             onclick="addProduct()"
             class="px-4 py-2 rounded-lg bg-terracotta hover:bg-terracotta-hover text-white text-xs font-semibold"
           >
-            Save SKU
+            Save product
           </button>
         </div>
       </div>

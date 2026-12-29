@@ -38,9 +38,10 @@ export const serverTimestamp=()=>({".sv":"timestamp"});
 export function remove(){}
 export function push(path,value){if(value===undefined) return {key:"newProduct"}; window.added=[path,value]; return Promise.resolve();}
 export async function update(path,value){window.updated=[path,value];}
+export async function set(path,value){window.savedPhoto=[path,value];}
 function snap(value,key) {
   return {
-    key, val:()=>value??null,
+    key, val:()=>value??null, exists:()=>value!=null,
     child:path=>snap(path.split('/').reduce((v,k)=>v?.[k],value)),
     forEach:fn=>Object.entries(value??{}).forEach(([k,v])=>fn(snap(v,k))),
   };
@@ -70,6 +71,11 @@ export function onValue(path,cb) {
 }
 export async function runTransaction(path,cb,options) {
   const data=structuredClone(ledger);
+  if(path.endsWith('/products')){
+    const result=cb(data.products);
+    window.productWrite=result;
+    return {committed:result!==undefined,snapshot:snap(result)};
+  }
   if(window.soldOut) data.products.p0.stock=0;
   const result=cb(data);
   window.sale=[path,result,options];
@@ -180,29 +186,42 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
        catch {return window.sale[1] === undefined;}
        finally {window.soldOut=false;}
     }""")
-    ui('#productTable [onclick^="openRestockModal"]').first.click()
-    ui('#restockQtyInput').fill('9')
+    expect(ui('#productTable tbody tr').first.locator('button')).to_have_count(1)
+    expect(ui('#productsSearch')).to_have_attribute('type','text')
+    stale=page.evaluate("""async () => window.__shopSaveProduct(
+      {name:'  MILK  ', category:'Dairy', price:30, stock:3, unitsSold:0})""")
+    assert 'already exists' in stale['error']
+    assert page.evaluate('window.productWrite === undefined')
+    ui('[data-nav="inventory"]').click()
+    ui('#invBody [onclick^="openRestockModal"]').first.click()
     ui('#restockConfirmBtn').click()
-    assert page.evaluate('window.updated')==['users/ownerA/data/products/p0',{'stock':{'.sv':{'increment':9}}}]
-    ui('#products button[onclick="openModal()"]').click()
+    assert page.evaluate('window.updated[0]')=='users/ownerA/data/products/p0'
+    ui('#invBody [aria-label="Edit product"]').first.click()
+    expect(ui('#newName')).to_have_value('Milk')
+    expect(ui('#openingStockField')).to_be_hidden()
+    ui('#newName').fill('  bReAd  ')
+    ui('#addProdSubmitBtn').click()
+    expect(ui('#productError')).to_contain_text('already exists')
     ui('#newName').fill('Milk')
-    expect(ui('#photoChoices button')).to_have_count(3)
-    ui('#photoChoices button').nth(1).click()
-    expect(ui('#photoPreview')).to_have_attribute('src','./product-photos/milk-2.webp')
+    ui('#newPrice').fill('29.50')
     ui('#addProdSubmitBtn').click()
-    assert page.evaluate('window.updated[1]["productPhotos/newProduct"]')=='milk-2.webp'
-    ui('#products button[onclick="openModal()"]').click()
-    ui('#newName').fill('Parle-G ₹5')
-    expect(ui('#photoMessage')).to_contain_text('No matching photo')
-    ui('#photoNone').click()
+    expect(ui('#modalBg')).to_be_hidden()
+    assert page.evaluate('window.productWrite.p0.price')==29.50
+    assert page.evaluate('window.productWrite.p0.stock')==3
+    assert page.evaluate('window.productWrite.p0.unitsSold')==4
+    ui('#inventory button[onclick="openModal()"]').click()
+    ui('#newName').fill(' mIlK ')
     ui('#addProdSubmitBtn').click()
-    assert page.evaluate('window.added[1].name')=='Parle-G ₹5'
-    ui('#products button[onclick="openModal()"]').click()
+    expect(ui('#productError')).to_contain_text('already exists')
     ui('#newName').fill('Local chutney')
+    expect(ui('#photoChoices')).to_have_count(0)
+    expect(ui('#photoNone')).to_have_attribute('aria-pressed','true')
     ui('#productPhotoUpload').set_input_files('web/product-photos/milk-1.webp')
     expect(ui('#photoMessage')).to_contain_text('Uploaded photo selected')
     ui('#addProdSubmitBtn').click()
-    assert page.evaluate('window.updated[1]["productPhotos/newProduct"].startsWith("data:image/jpeg;base64,")')
+    expect(ui('#modalBg')).to_be_hidden()
+    assert page.evaluate('window.savedPhoto[0]')=='users/ownerA/productPhotos/newProduct'
+    assert page.evaluate('window.savedPhoto[1].startsWith("data:image/jpeg;base64,")')
     ui('[data-nav="customers"]').click()
     expect(ui('#cTotal')).to_have_text('₹22')
     ui('#cName').fill('Vijay')
