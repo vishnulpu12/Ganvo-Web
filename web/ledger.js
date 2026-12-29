@@ -1,5 +1,27 @@
 const pages = ["dashboard", "products", "sales", "inventory", "assistant", "customers", "reports", "settings"];
+const pagePaths = {
+  dashboard: "/",
+  products: "/billing",
+  sales: "/sales",
+  inventory: "/inventory",
+  assistant: "/assistant",
+  customers: "/customers",
+  reports: "/reports",
+  settings: "/settings",
+};
 let activePage = "dashboard";
+
+function restorePageFromUrl() {
+  const pathname = location.pathname.replace(/\/$/, "") || "/";
+  const page = pages.find((id) => pagePaths[id] === pathname) || "dashboard";
+  const url = pagePaths[page] + location.search + location.hash;
+  if (location.pathname !== pagePaths[page] || location.href.endsWith("?")) {
+    history.replaceState(history.state, "", url);
+  }
+  showPage(page, false);
+}
+
+window.addEventListener("popstate", restorePageFromUrl);
 const saleCart = new Map();
 let savingSale = false;
 let activeRestockProductId = null;
@@ -41,8 +63,12 @@ function showToast(msg, type = "success") {
   setTimeout(() => document.getElementById(id)?.remove(), 3000);
 }
 
-function showPage(id) {
+function showPage(id, updateHistory = true) {
   if (!pages.includes(id)) return;
+  if (updateHistory && location.pathname !== pagePaths[id]) {
+    const depth = history.state?.ganvoDepth ?? 0;
+    history.pushState({ ganvoDepth: depth + 1 }, "", pagePaths[id] + location.search);
+  }
   if (id !== activePage) resetSearches();
   document.getElementById("moreMenu").close();
   activePage = id;
@@ -1112,7 +1138,7 @@ function resetLedger() {
   for (const field of ["Year", "From", "To"]) historyField(field).value = "";
   selectRange("");
   refreshCategoryFilters();
-  showPage("dashboard");
+  restorePageFromUrl();
 }
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;

@@ -22,3 +22,9 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     X-Frame-Options = "DENY"
     Cache-Control = "no-cache"
+
+# Serve the Ganvo shell when a page URL is opened directly or refreshed.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

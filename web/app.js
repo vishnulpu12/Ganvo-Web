@@ -735,7 +735,7 @@ for (const input of [$("sCity"), $("obCity")]) {
     $("districtList").replaceChildren();
     if (query.length < 2) return;
     try {
-      districtData ??= fetch("./districts.json").then((r) => r.json());
+      districtData ??= fetch("/districts.json").then((r) => r.json());
       const names = await districtData;
       if (input !== document.activeElement || query !== fold(input.value.trim())) return;
       const matches = names.filter(

@@ -131,6 +131,22 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     page.emulate_media(reduced_motion='reduce')
     page.goto(URL,wait_until='domcontentloaded')
     ui=page.locator
+    for nav, path in [
+        ("products", "/billing"), ("sales", "/sales"), ("inventory", "/inventory"),
+        ("assistant", "/assistant"), ("customers", "/customers"),
+        ("reports", "/reports"), ("settings", "/settings"),
+    ]:
+        ui(f'[data-nav="{nav}"]').click()
+        expect(page).to_have_url(URL.rstrip("/") + path)
+        expect(ui(f"#{nav}")).to_be_visible()
+    page.go_back()
+    expect(ui("#reports")).to_be_visible()
+    page.go_forward()
+    expect(ui("#settings")).to_be_visible()
+    page.reload(wait_until="domcontentloaded")
+    expect(ui("#settings")).to_be_visible()
+    ui('[data-nav="dashboard"]').click()
+    expect(page).to_have_url(URL)
     expect(ui('#dashStats .skel').first).to_be_visible()
     page.evaluate("window.ready=true; pending.forEach(fn=>fn())")
     expect(ui('#productTable tbody tr')).to_have_count(2)

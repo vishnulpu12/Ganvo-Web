@@ -37,7 +37,7 @@
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     else if (!document.getElementById("gvOtpForm").classList.contains("hidden"))
       document.getElementById("changeNumber").click();
-    else if (activePage !== "dashboard") showPage("dashboard");
+    else if (history.state?.ganvoDepth > 0) history.back();
     else return false;
     return true;
   };
