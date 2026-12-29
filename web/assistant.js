@@ -119,7 +119,11 @@ export function startAssistant(currentUser, signal) {
     signal.throwIfAborted();
     const response = await fetch("/.netlify/functions/ask-ai", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token,
+        ...(window.ganvoAppToken ? { "X-Firebase-AppCheck": await window.ganvoAppToken() } : {}),
+      },
       body: JSON.stringify(body),
       signal,
       redirect: "error",

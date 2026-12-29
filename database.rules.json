@@ -96,6 +96,7 @@
             }
           },
           "bills": {
+            ".validate": "newData.hasChildren()",
             "$billId": {
               ".validate": "newData.hasChildren(['date', 'createdAt', 'amount', 'units', 'customerName', 'lines'])",
               "date": {
@@ -117,6 +118,7 @@
                 ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128"
               },
               "lines": {
+                ".validate": "newData.hasChildren()",
                 "$productId": {
                   ".validate": "newData.hasChildren(['name', 'price', 'qty'])",
                   "name": {
@@ -163,7 +165,7 @@
         "productPhotos": {
           "$id": {
             ".write": "auth != null && auth.uid === $uid",
-            ".validate": "newData.isString() && newData.val().length <= 16384 && (newData.val().matches(/^[a-z0-9][a-z0-9-]{0,63}[.]webp$/) || newData.val().matches(/^data:image\\/jpeg;base64,[A-Za-z0-9+\\/=]+$/)) && newData.parent().parent().child('data/products').child($id).exists()"
+            ".validate": "newData.isString() && newData.val().length <= 16384 && (newData.val().matches(/^[a-z0-9][a-z0-9-]{0,63}[.]webp$/) || newData.val().matches(/^data:image\\/jpeg;base64,\\/9j\\/[A-Za-z0-9+\\/=]+$/)) && newData.parent().parent().child('data/products').child($id).exists()"
           }
         },
         "$other": {

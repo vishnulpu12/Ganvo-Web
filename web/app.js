@@ -36,6 +36,16 @@ const firebaseConfig = {
   measurementId: "G-W7SQ7RVKGM",
 };
 const fbApp = initializeApp(firebaseConfig);
+const siteKey = document.querySelector('meta[name="ganvo-app-check"]')?.content;
+if (siteKey) {
+  const { initializeAppCheck, ReCaptchaV3Provider, getToken } =
+    await import("https://www.gstatic.com/firebasejs/10.13.0/firebase-app-check.js");
+  const check = initializeAppCheck(fbApp, {
+    provider: new ReCaptchaV3Provider(siteKey),
+    isTokenAutoRefreshEnabled: true,
+  });
+  window.ganvoAppToken = async () => (await getToken(check)).token;
+}
 const db = getDatabase(fbApp);
 const auth = getAuth(fbApp);
 

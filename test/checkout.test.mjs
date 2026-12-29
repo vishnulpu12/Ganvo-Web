@@ -196,3 +196,13 @@ test("prepaid credits spend earliest expiry first, release stale holds and expir
   assert.equal(summary(data.aiAccounts.A, expiresAt(now, 1), true).credits, 1200);
   assert.equal(summary(data.aiAccounts.A, expiresAt(now, 12), true).paid, false);
 });
+
+test("status and confirmation have separate limits and required App Check fails closed", async () => {
+  const { send, env } = fixture();
+  for (let i = 0; i < 60; i++) assert.equal((await send({ action: "aiStatus" })).status, 200);
+  assert.equal((await send({ action: "aiStatus" })).status, 429);
+  for (let i = 0; i < 10; i++) assert.equal((await send({ action: "confirmOrder" })).status, 409);
+  assert.equal((await send({ action: "confirmOrder" })).status, 429);
+  env.GANVO_REQUIRE_APP_CHECK = "true";
+  assert.equal((await send({ action: "aiStatus" })).status, 401);
+});

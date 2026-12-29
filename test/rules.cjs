@@ -129,7 +129,10 @@ check(owner.write(path, { ...ledger, products: { p1: { ...product, stock: 3, uni
 check(owner.write(path, { ...ledger, products: { p1: { ...product, stock: -1 } } }), false);
 const photo = uid + "/productPhotos/p1";
 check(owner.write(photo, "milk-1.webp"), true);
-check(owner.write(photo, "data:image/jpeg;base64,YQ=="), true);
+check(owner.write(photo, "data:image/jpeg;base64,YQ=="), false);
+check(owner.write(photo, "data:image/jpeg;base64,/9j/4AAQ"), true);
+check(owner.write(uid + "/data/bills", "invalid"), false);
+check(owner.write(uid + "/data/bills/bill1", { ...bill, lines: "invalid" }), false);
 check(owner.write(photo, "data:image/svg+xml;base64,YQ=="), false);
 check(owner.write(photo, "data:image/jpeg;base64," + "A".repeat(16384)), false);
 check(owner.write(uid + "/productPhotos/missing", "milk-1.webp"), false);

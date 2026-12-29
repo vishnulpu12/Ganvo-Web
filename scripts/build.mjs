@@ -1,7 +1,13 @@
 import { copyFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 
 await mkdir("public/fonts", { recursive: true });
-await copyFile("index.html", "public/index.html");
+const siteKey = process.env.GANVO_RECAPTCHA_V3_SITE_KEY?.trim();
+let html = await readFile("index.html", "utf8");
+if (siteKey) {
+  if (!/^[A-Za-z0-9_-]+$/.test(siteKey)) throw new Error("Invalid reCAPTCHA site key");
+  html = html.replace("</head>", `<meta name="ganvo-app-check" content="${siteKey}"></head>`);
+}
+await writeFile("public/index.html", html);
 await copyFile("web/google.svg", "public/google.svg");
 for (const script of [
   "app.js",

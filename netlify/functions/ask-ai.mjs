@@ -1,3 +1,4 @@
+import { getAppCheck } from "firebase-admin/app-check";
 import { createHash } from "node:crypto";
 import { services, validUid } from "../../server/firebase.mjs";
 import { answerQuestion, inScope, REFUSAL, MODEL } from "../../server/shop.mjs";
@@ -6,11 +7,11 @@ import { plans } from "../../server/plans.mjs";
 import { summary, holdCredit, settleCredit } from "../../server/credits.mjs";
 import { checkoutReady, createOrder, confirmOrder } from "../../server/checkout.mjs";
 
-async function reserve(db, uid, now, path = "rateLimits") {
+async function reserve(db, uid, now, path = "rateLimits", maximum = 10) {
   const ref = db.ref(path).child(uid);
   const result = await ref.transaction((previous) => {
     const times = (previous?.timestamps ?? []).filter((t) => t > now - 60000);
-    if (times.length >= 10) return;
+    if (times.length >= maximum) return;
     times.push(now);
     times.sort((a, b) => a - b);
     return { timestamps: times, count: times.length, windowStart: times[0] };
@@ -33,7 +34,9 @@ function validOrigin(origin, env) {
   return allowed.some((value) => {
     if (!value?.trim()) return false;
     try {
-      return new URL(value.trim()).origin === origin && origin !== "null";
+      const url = new URL(value.trim());
+      const local = env.NETLIFY_DEV === "true" || env.CONTEXT === "dev";
+      return url.origin === origin && (url.protocol === "https:" || (local && url.protocol === "http:"));
     } catch {
       return false;
     }
@@ -55,9 +58,11 @@ export function createHandler({
     const headers = {
       "Cache-Control": "no-store",
       "Content-Type": "application/json",
+      "X-Content-Type-Options": "nosniff",
+      "Strict-Transport-Security": "max-age=31536000",
       Vary: "Origin",
       "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Firebase-AppCheck",
     };
     function reply(status, body, code, metrics = {}) {
       log(
@@ -86,7 +91,17 @@ export function createHandler({
     const token = /^Bearer ([^\s]+)$/i.exec(req.headers.get("authorization") || "")?.[1];
     if (!token) return unauthorized();
     try {
-      const { auth, db } = connect(env);
+      const { auth, db, app } = connect(env);
+      if (env.GANVO_REQUIRE_APP_CHECK === "true") {
+        const proof = req.headers.get("X-Firebase-AppCheck");
+        if (!proof) return unauthorized();
+        try {
+          const claims = await getAppCheck(app).verifyToken(proof);
+          if (claims.appId !== "1:328974456252:web:ad15be7c21d34ee19487b9") return unauthorized();
+        } catch {
+          return unauthorized();
+        }
+      }
       let uid;
       try {
         ({ uid } = await auth.verifyIdToken(token));
@@ -123,6 +138,14 @@ export function createHandler({
           ready: !!key,
         };
       };
+      if (action === "aiStatus" || action === "confirmOrder") {
+        const isStatus = action === "aiStatus";
+        const wait = await reserve(db, uid, clock(), isStatus ? "statusLimits" : "confirmationLimits", isStatus ? 60 : 10);
+        if (wait) {
+          headers["Retry-After"] = String(wait);
+          return fail(429, "Please wait before trying again.", "rate_limit");
+        }
+      }
       if (action === "aiStatus") return reply(200, await status(), "ai_status");
       if (action === "createOrder") {
         if (!key || !checkoutReady(env)) return fail(503, "Checkout is not available yet.", "checkout_disabled");

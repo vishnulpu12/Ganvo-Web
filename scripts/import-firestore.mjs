@@ -1,4 +1,5 @@
 // One-time, operator-run import. Never invoked by the web app or Netlify build.
+import { createHash } from "node:crypto";
 import { deleteApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { fileURLToPath } from "node:url";
@@ -103,12 +104,20 @@ async function main() {
     do {
       const page = uid ? { users: [await auth.getUser(uid)] } : await auth.listUsers(100, pageToken);
       for (const user of page.users) {
+        let result;
         try {
-          totals[await copyShop(user, source, db, apply)]++;
+          result = await copyShop(user, source, db, apply);
         } catch {
-          totals.review++;
-          console.error("Review Firebase Auth UID", user.uid);
+          result = "review";
         }
+        totals[result]++;
+        console.log(JSON.stringify({
+          timestamp: new Date().toISOString(),
+          action: apply ? "shop_import" : "shop_import_preview",
+          serviceAccount: process.env.FIREBASE_CLIENT_EMAIL,
+          targetHash: createHash("sha256").update(user.uid).digest("hex"),
+          result,
+        }));
       }
       pageToken = page.pageToken;
     } while (pageToken);
