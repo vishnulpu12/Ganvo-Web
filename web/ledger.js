@@ -378,7 +378,7 @@ window.renderAll = function renderAll() {
               '<span class="px-2 py-0.5 rounded bg-ochre-tint border border-ochre-border font-mono text-[10px] font-semibold text-ochre-ink">Slow Moving</span>';
           }
           return `
-      <tr data-product-name="${escapeHtml(p.name.toLowerCase())}" class="hover:bg-paper/80 transition-colors">
+      <tr data-product-name="${escapeHtml(p.name.toLowerCase())}" data-category="${escapeHtml(categoryKey(p.category))}" class="hover:bg-paper/80 transition-colors">
         <td class="py-3 px-5 font-medium text-ink">
           <div class="flex items-center gap-2.5">
             ${productMonogram(p)}
@@ -420,7 +420,7 @@ window.renderAll = function renderAll() {
               '<span class="px-2 py-0.5 rounded bg-ochre-tint border border-ochre-border font-mono text-[10px] font-semibold text-ochre-ink">Hold Order</span>';
           }
           return `
-      <tr data-product-name="${escapeHtml(p.name.toLowerCase())}" class="hover:bg-paper/80 transition-colors">
+      <tr data-product-name="${escapeHtml(p.name.toLowerCase())}" data-category="${escapeHtml(categoryKey(p.category))}" class="hover:bg-paper/80 transition-colors">
         <td class="py-3 px-5 font-medium text-ink">
           <div class="flex items-center gap-2.5">
             ${productMonogram(p)}
@@ -459,6 +459,7 @@ window.renderAll = function renderAll() {
          <p class="text-xs text-ink-secondary mt-1.5 leading-relaxed">Add your first SKU to begin tracking counter sales and stock movement.</p>`;
 
   if (activeSaleProductId) updateSaleModalCalc();
+  refreshCategoryFilters();
   filterTable("products");
   filterTable("inventory");
   renderHistory();
@@ -577,6 +578,44 @@ function renderCharts() {
 }
 
 // Stock catalog editor
+const categoryMenu = document.getElementById("newCat");
+const createCategory = categoryMenu.querySelector("[data-create]");
+const categoryName = document.getElementById("categoryName");
+const defaultCategories = Array.from(categoryMenu.options)
+  .filter((option) => option !== createCategory)
+  .map((option) => option.value);
+const categoryKey = (name) =>
+  typeof name === "string" ? name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase() : "";
+
+function catalogCategories() {
+  const names = new Map();
+  for (const name of [...defaultCategories, ...products().map((product) => product.category)]) {
+    const key = categoryKey(name);
+    if (key && !names.has(key)) names.set(key, name.trim().replace(/\s+/g, " "));
+  }
+  return names;
+}
+
+function refreshCategoryFilters() {
+  const categories = [...catalogCategories()].sort((a, b) => a[1].localeCompare(b[1], "en-IN"));
+  for (const page of ["products", "inventory"]) {
+    const filter = document.getElementById(page + "Category");
+    const previous = filter.value;
+    filter.replaceChildren(
+      new Option("All categories", ""),
+      ...categories.map(([key, name]) => new Option(name, key)),
+    );
+    filter.value = categories.some(([key]) => key === previous) ? previous : "";
+  }
+}
+
+function toggleCategoryName() {
+  const creating = createCategory.selected;
+  document.getElementById("categoryNameField").hidden = !creating;
+  if (creating) categoryName.focus();
+}
+categoryMenu.addEventListener("change", toggleCategoryName);
+
 let editingProductId = null;
 function openModal(item = null) {
   const save = document.getElementById("addProdSubmitBtn");
@@ -586,14 +625,11 @@ function openModal(item = null) {
   document.getElementById("newName").value = item?.name ?? "";
   document.getElementById("newPrice").value = item?.price ?? "";
   document.getElementById("newStock").value = "";
-  const category = document.getElementById("newCat");
-  category.querySelector("[data-legacy]")?.remove();
-  if (item?.category && !Array.from(category.options).some((option) => option.value === item.category)) {
-    const option = new Option(item.category, item.category);
-    option.dataset.legacy = "true";
-    category.add(option);
-  }
-  category.value = item?.category || "Grocery";
+  const categories = catalogCategories();
+  categoryMenu.replaceChildren(...Array.from(categories.values(), (name) => new Option(name)), createCategory);
+  categoryMenu.value = categories.get(categoryKey(item?.category)) || "Grocery";
+  categoryName.value = "";
+  toggleCategoryName();
   document.getElementById("openingStockField").hidden = !!item;
   document.getElementById("productPhotoFields").hidden = !!item;
   document.getElementById("productError").textContent = "";
@@ -625,6 +661,15 @@ async function addProduct() {
     error.textContent = "A product with that name already exists. Use a different name.";
     return;
   }
+  const newCategory = categoryName.value.trim().replace(/\s+/g, " ");
+  if (createCategory.selected && (!newCategory || newCategory.length > 99)) {
+    error.textContent = "Enter a category name up to 99 characters.";
+    categoryName.focus();
+    return;
+  }
+  const category = createCategory.selected
+    ? catalogCategories().get(categoryKey(newCategory)) || newCategory
+    : categoryMenu.value;
   const price = document.getElementById("newPrice");
   const stock = document.getElementById("newStock");
   if (!price.reportValidity() || (!id && !stock.reportValidity())) return;
@@ -634,7 +679,7 @@ async function addProduct() {
   btn.disabled = true;
   const signal = window.shopSignal;
   try {
-    const product = { name, category: document.getElementById("newCat").value, price: Number(price.value) };
+    const product = { name, category, price: Number(price.value) };
     if (!id) Object.assign(product, { stock: Number(stock.value), unitsSold: 0 });
     const result = await window.__shopSaveProduct(product, id ? "" : window.chosenProductPhoto?.(), id);
     if (signal.aborted) return;
@@ -814,23 +859,26 @@ function filterTable(page) {
     .value.trim()
     .toLowerCase();
   document.getElementById(page + "Clear").classList.toggle("hidden", !q);
+  const category = document.getElementById(page + "Category").value;
   let found = false;
   document.querySelectorAll("#" + page + " [data-product-name]").forEach((row) => {
-    const match = !q || row.dataset.productName.includes(q);
+    const match = (!q || row.dataset.productName.includes(q)) && (!category || row.dataset.category === category);
     row.hidden = !match;
     if (match) found = true;
   });
-  document.getElementById(page + "Empty").classList.toggle("hidden", !q || found);
+  document.getElementById(page + "Empty").classList.toggle("hidden", (!q && !category) || found);
 }
 function resetSearches() {
   for (const page of ["products", "inventory"]) {
     document.getElementById(page + "Search").value = "";
+    document.getElementById(page + "Category").value = "";
     filterTable(page);
   }
 }
 
 const historyField = (name) => document.getElementById("history" + name);
 let historyPage = 0;
+let historyRange = "";
 function renderHistory() {
   const days = dayKeys().reverse();
   const year = historyField("Year");
@@ -838,8 +886,15 @@ function renderHistory() {
   const previous = year.value;
   year.replaceChildren(new Option("All years", ""), ...years.map((y) => new Option(y, y)));
   year.value = years.includes(previous) ? previous : "";
-  const from = historyField("From").value;
-  const to = historyField("To").value;
+  let from = "",
+    to = "";
+  if (historyRange === "custom") {
+    from = historyField("From").value;
+    to = historyField("To").value;
+  } else if (historyRange) {
+    to = window.shopDate(historyRange === "yesterday" ? -1 : 0);
+    from = historyRange === "month" ? to.slice(0, 8) + "01" : to;
+  }
   const entries = days
     .filter((key) => (!from || key >= from) && (!to || key <= to))
     .map((key) => salesDaysObj()[key]);
@@ -879,38 +934,31 @@ function renderHistory() {
 }
 const shortcuts = document.querySelectorAll("[data-range]");
 function selectRange(range) {
-  shortcuts.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.range === range)));
-}
-shortcuts.forEach(
-  (button) =>
-    (button.onclick = () => {
-      const range = button.dataset.range;
-      const end = window.shopDate(range === "yesterday" ? -1 : 0);
-      setHistoryYear("");
-      selectRange(range);
-      if (range === "custom") return historyField("From").focus();
-      historyField("From").value = range === "month" ? end.slice(0, 8) + "01" : end;
-      historyField("To").value = end;
-      renderHistory();
-    }),
-);
-function setHistoryYear(year) {
-  selectRange("");
+  historyRange = range;
   historyPage = 0;
-  historyField("Year").value = year;
-  historyField("From").value = year ? year + "-01-01" : "";
-  historyField("To").value = year ? year + "-12-31" : "";
+  historyField("CustomFields").hidden = range !== "custom";
+  shortcuts.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.range === range)));
   renderHistory();
 }
-historyField("Year").onchange = (event) => setHistoryYear(event.target.value);
-historyField("Reset").onclick = () => setHistoryYear("");
-for (const field of ["From", "To"])
-  historyField(field).onchange = () => {
-    selectRange("custom");
-    historyField("Year").value = "";
-    historyPage = 0;
-    renderHistory();
+for (const button of shortcuts) {
+  button.onclick = () => {
+    selectRange(button.dataset.range);
+    if (button.dataset.range === "custom") historyField("From").focus();
   };
+}
+historyField("Year").onchange = (event) => {
+  const year = event.target.value;
+  historyField("From").value = year ? year + "-01-01" : "";
+  historyField("To").value = year ? year + "-12-31" : "";
+  selectRange("custom");
+};
+historyField("Reset").onclick = () => selectRange("");
+for (const field of ["From", "To"]) {
+  historyField(field).onchange = () => {
+    historyField("Year").value = "";
+    selectRange("custom");
+  };
+}
 historyField("Prev").onclick = () => {
   historyPage--;
   renderHistory();
@@ -928,8 +976,9 @@ function resetLedger() {
   document.getElementById("toastBox").replaceChildren();
   for (const id of ["newName", "newPrice", "newStock"]) document.getElementById(id).value = "";
   resetSearches();
-  setHistoryYear("");
-  document.getElementById("newCat").selectedIndex = 0;
+  for (const field of ["Year", "From", "To"]) historyField(field).value = "";
+  selectRange("");
+  refreshCategoryFilters();
   showPage("dashboard");
 }
 document.addEventListener("keydown", (event) => {

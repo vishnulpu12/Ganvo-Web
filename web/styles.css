@@ -500,3 +500,8 @@ a:focus-visible {
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
 }
+
+#historyCustomFields[hidden],
+#categoryNameField[hidden] {
+  display: none;
+}
