@@ -46,6 +46,7 @@ let currentUser = null,
   plan = null,
   products = [],
   salesDays = {},
+  bills = [],
   customers = [],
   profile = {};
 let loaded = false;
@@ -55,6 +56,8 @@ let otp,
   signup = false;
 
 window.__getProducts = () => products;
+window.__getCustomers = () => customers;
+window.__getBills = () => bills;
 window.shopDate = indiaDate;
 window.totalDue = () => customers.reduce((total, c) => total + c.due, 0);
 window.__getSalesDays = () => salesDays;
@@ -115,27 +118,66 @@ window.__shopDeleteProduct = (id) => {
   });
 };
 window.__shopRestock = (p, qty) => update(userRef("data/products/" + p.id), { stock: increment(qty) });
-window.__shopRecordSale = async (item, qty) => {
+window.__shopRecordSale = async (items, customerId) => {
   const today = indiaDate();
-  // The active account listener supplies the initial transaction snapshot.
-  // Firebase retries this callback against the latest ledger if another sale wins.
+  const ledger = userRef("data");
+  const billId = push(userRef("data/bills")).key;
+  const createdAt = Date.now();
+  const productIds = new Set(items.map((item) => item.id));
+  if (!items.length || productIds.size !== items.length) throw new Error("Invalid bill");
+
+  let reason = "";
   const result = await runTransaction(
-    userRef("data"),
+    ledger,
     (data) => {
-      const product = data?.products?.[item.id];
-      if (!product || product.price !== item.price || !Number.isSafeInteger(qty) || qty < 1 || product.stock < qty)
+      if (data === null) return null;
+      reason = "";
+      const customer = customerId ? data.customers?.[customerId] : null;
+      if (customerId && !customer) {
+        reason = "This customer is unavailable. Choose another customer.";
         return;
-      product.stock -= qty;
-      product.unitsSold += qty;
+      }
+
+      const lines = {};
+      let units = 0;
+      let amountInPaise = 0;
+      for (const { id, price, qty } of items) {
+        const product = data.products?.[id];
+        if (!product || product.price !== price || !Number.isSafeInteger(qty) || qty < 1 || product.stock < qty) {
+          reason = "Stock or price changed. Review the items and try again.";
+          return;
+        }
+        lines[id] = { name: product.name, price, qty };
+        units += qty;
+        amountInPaise += qty * Math.round(price * 100);
+      }
+      if (!Number.isSafeInteger(amountInPaise)) {
+        reason = "This bill total is too large. Reduce the quantities.";
+        return;
+      }
+
+      for (const { id, qty } of items) {
+        data.products[id].stock -= qty;
+        data.products[id].unitsSold += qty;
+      }
+      const amount = amountInPaise / 100;
       data.salesDays ??= {};
       const day = (data.salesDays[today] ??= { date: today, amount: 0, units: 0 });
-      day.amount += qty * product.price;
-      day.units += qty;
+      day.amount += amount;
+      day.units += units;
+      data.bills ??= {};
+      data.bills[billId] = {
+        date: today, createdAt, amount, units, lines,
+        customerName: customer?.name ?? "Walk-in customer",
+        ...(customerId ? { customerId } : {}),
+      };
       return data;
     },
     { applyLocally: false },
   );
-  if (!result.committed) throw new Error("Sale changed");
+  if (!result.committed || !result.snapshot.child("bills/" + billId).exists()) {
+    throw new Error(reason || "The bill could not be saved.");
+  }
 };
 
 function loadReports() {
@@ -277,7 +319,7 @@ function showCustomers() {
             : '<span class="ml-2 text-emerald-ink">Paid</span>') +
           "</span></div>",
       )
-      .join("") || "No customers yet. Add your first udhar entry above.";
+      .join("") || "No customers yet. Add a customer above to use them in Billing.";
 }
 $("custForm").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -362,6 +404,7 @@ function listenToShop(user) {
         if (/^\d{4}-\d{2}-\d{2}$/.test(day.key) && Number.isFinite(v.amount) && Number.isSafeInteger(v.units))
           salesDays[day.key] = { date: day.key, amount: v.amount, units: v.units };
       });
+      bills = rows(snapshot.child("data/bills")).filter((bill) => bill.lines && typeof bill.date === "string");
       loaded = true;
       showCustomers();
       // Stock changes must not replace unsaved profile form edits.
@@ -618,6 +661,7 @@ function openSession(user) {
   plan = null;
   products = [];
   salesDays = {};
+  bills = [];
   customers = [];
   profile = {};
   loaded = false;

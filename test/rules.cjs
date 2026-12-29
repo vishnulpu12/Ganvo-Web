@@ -41,6 +41,14 @@ for (const invalid of [
 
 const profile = check(initial.update(uid, { info, plan: "free" }), true);
 const owner = check(profile.write(uid + "/data", ledger), true);
+const bill = {
+  date: day.date, createdAt: 1779452450000, amount: 51, units: 2,
+  customerName: "Raj", customerId: "c1", lines: { p1: { name: "Milk", price: 25.5, qty: 2 } },
+};
+check(owner.write(uid + "/data/bills/bill1", bill), true);
+check(owner.as({ uid: "B" }).write(uid + "/data/bills/bill1", bill), false);
+check(owner.write(uid + "/data/bills/bill1", { ...bill, amount: -1 }), false);
+check(owner.write(uid + "/data/bills/bill1", { ...bill, lines: { p1: { name: "Milk", price: 25.5, qty: 0 } } }), false);
 check(owner.read(uid), true);
 check(owner.read(uid + "/data/customers/c1"), true);
 for (const path of [

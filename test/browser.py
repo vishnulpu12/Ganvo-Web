@@ -36,7 +36,7 @@ export const ref=(_,path)=>path;
 export const increment=n=>({".sv":{increment:n}});
 export const serverTimestamp=()=>({".sv":"timestamp"});
 export function remove(){}
-export function push(path,value){if(value===undefined) return {key:"newProduct"}; window.added=[path,value]; return Promise.resolve();}
+export function push(path,value){if(value===undefined) return {key:path.endsWith("/bills")?"bill1":"newProduct"}; window.added=[path,value]; return Promise.resolve();}
 export async function update(path,value){window.updated=[path,value];}
 export async function set(path,value){window.savedPhoto=[path,value];}
 function snap(value,key) {
@@ -79,7 +79,7 @@ export async function runTransaction(path,cb,options) {
   if(window.soldOut) data.products.p0.stock=0;
   const result=cb(data);
   window.sale=[path,result,options];
-  return {committed: result !== undefined};
+  return {committed: result !== undefined, snapshot:snap(result)};
 }
 """
 with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
@@ -178,26 +178,42 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     ui('#productsClear').click()
     expect(ui('#productTable tbody tr:visible')).to_have_count(2)
     ui('#productTable [onclick^="recordSale"]').first.click()
+    ui('#productTable [onclick^="recordSale"]').last.click()
+    ui('#productTable [onclick^="recordSale"]').first.click()
+    expect(ui('#cartSummary')).to_have_text('3 units · ₹70')
+    ui('#cartBar button').click()
+    ui('#saleCustomer').select_option('c1')
     for qty in ('0','1.5','4'):
-        ui('#saleQtyInput').fill(qty)
+        ui('#saleLines [data-qty="p0"]').fill(qty)
         expect(ui('#saleConfirmBtn')).to_be_disabled()
-    ui('#saleQtyInput').fill('2')
-    expect(ui('#saleTotalPreview')).to_have_text('₹50')
-    expect(ui('#saleConfirmBtn')).to_have_text('Save sale · ₹50')
+    ui('#saleLines [data-qty="p0"]').fill('2')
+    expect(ui('#saleTotalPreview')).to_have_text('₹70')
+    expect(ui('#saleConfirmBtn')).to_have_text('Save sale · ₹70')
+    page.evaluate("window.soldOut=true")
+    ui('#saleConfirmBtn').click()
+    expect(ui('#saleError')).to_contain_text('Stock or price changed')
+    assert page.evaluate("window.sale[1] === undefined")
+    page.evaluate("window.soldOut=false")
     ui('#saleConfirmBtn').click()
     expect(ui('#saleModalBg')).to_be_hidden()
+    expect(ui('#cartBar')).to_be_hidden()
     path,ledger,options=page.evaluate("window.sale")
     assert path=='users/ownerA/data' and options=={'applyLocally': False}
     assert ledger['products']['p0']['stock']==1 and ledger['products']['p0']['unitsSold']==6
+    assert ledger['products']['p1']['stock']==11 and ledger['products']['p1']['unitsSold']==21
     assert ledger['customers']['c1']['due']==22
     day,=ledger['salesDays'].values()
-    assert day['amount']==50 and day['units']==2
-    assert page.evaluate("""async () => {
-       window.soldOut=true;
-       try {await window.__shopRecordSale(window.__getProducts()[0],1);return false;}
-       catch {return window.sale[1] === undefined;}
-       finally {window.soldOut=false;}
-    }""")
+    assert day['amount']==70 and day['units']==3
+    bill=ledger['bills']['bill1']
+    assert bill['customerName']=='Rita' and bill['customerId']=='c1' and bill['amount']==70
+    assert bill['lines']=={'p0':{'name':'Milk','qty':2,'price':25},'p1':{'name':'Bread','qty':1,'price':20}}
+    page.evaluate("window.savedBill = window.sale[1].bills.bill1; window.__getBills = () => [window.savedBill]; selectRange('today')")
+    ui('[data-nav="sales"]').click()
+    ui('#customerBills summary').click()
+    expect(ui('#customerBills li').first).to_have_text('Milk × 2 · ₹50')
+    ui('[data-range="yesterday"]').click()
+    expect(ui('#customerBills')).to_have_text('No itemized bills for these dates.')
+    ui('[data-nav="products"]').click()
     expect(ui('#productTable tbody tr').first.locator('button')).to_have_count(1)
     expect(ui('#productsSearch')).to_have_attribute('type','text')
     stale=page.evaluate("""async () => window.__shopSaveProduct(

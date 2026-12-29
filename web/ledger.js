@@ -1,6 +1,7 @@
 const pages = ["dashboard", "products", "sales", "inventory", "assistant", "customers", "reports", "settings"];
 let activePage = "dashboard";
-let activeSaleProductId = null;
+const saleCart = new Map();
+let savingSale = false;
 let activeRestockProductId = null;
 let activeDeleteProductId = null;
 let charts = {};
@@ -393,7 +394,7 @@ window.renderAll = function renderAll() {
         <td class="py-3 px-5 text-right whitespace-nowrap space-x-1.5">
           <button onclick="recordSale(this.dataset.id)" data-id="${escapeHtml(p.id)}"
             class="px-2.5 py-1 rounded-md bg-terracotta hover:bg-terracotta-hover text-white font-mono text-[11px] font-semibold transition-colors">
-            + Sell
+            + Add to bill
           </button>
         </td>
       </tr>
@@ -458,7 +459,8 @@ window.renderAll = function renderAll() {
       : `<h4 class="font-mono text-[10px] font-semibold uppercase tracking-wider text-terracotta">Shubh Aarambh</h4>
          <p class="text-xs text-ink-secondary mt-1.5 leading-relaxed">Add your first SKU to begin tracking counter sales and stock movement.</p>`;
 
-  if (activeSaleProductId) updateSaleModalCalc();
+  updateCartSummary();
+  if (saleIsOpen()) renderBill();
   refreshCategoryFilters();
   filterTable("products");
   filterTable("inventory");
@@ -700,77 +702,136 @@ async function addProduct() {
   }
 }
 
-// Record Sale Modal
+// Counter billing
+const saleField = (name) => document.getElementById("sale" + name);
+const saleIsOpen = () => saleField("ModalBg").classList.contains("open");
+const money = (paise) => "₹" + (paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+
+function billItems() {
+  const catalog = new Map(products().map((product) => [product.id, product]));
+  return Array.from(saleCart, ([id, entry]) => ({ id, ...entry, product: catalog.get(id) }));
+}
+
+function billAmount(items) {
+  return items.reduce((total, item) => total + (item.qty || 0) * Math.round((item.product?.price ?? 0) * 100), 0);
+}
+
+function updateCartSummary() {
+  const items = billItems();
+  document.getElementById("cartBar").hidden = !items.length;
+  const units = items.reduce((total, item) => total + (item.qty || 0), 0);
+  document.getElementById("cartSummary").textContent = `${units} units · ${money(billAmount(items))}`;
+}
+
 function recordSale(id) {
-  const p = products().find((x) => x.id === id);
-  if (!p) return;
-  if ((p.stock || 0) <= 0) {
-    showToast(`${p.name} is out of stock.`, "error");
+  if (savingSale) return;
+  const product = products().find((item) => item.id === id);
+  if (!product) return;
+  const qty = (saleCart.get(id)?.qty || 0) + 1;
+  if (qty > product.stock) {
+    showToast(product.stock ? "All available units are already in the bill." : `${product.name} is out of stock.`, "error");
     return;
   }
-  activeSaleProductId = id;
-  document.getElementById("saleModalTitle").textContent = `Bikri — ${p.name}`;
-  document.getElementById("saleModalSubtitle").textContent = `Available: ${p.stock} units • Rate: ₹${p.price}`;
-  const qtyInput = document.getElementById("saleQtyInput");
-  qtyInput.max = String(p.stock);
-  qtyInput.value = "1";
-  updateSaleModalCalc();
-  document.getElementById("saleModalBg").classList.add("open");
-  setTimeout(() => qtyInput.focus(), 40);
+  saleCart.set(id, { name: product.name, qty });
+  updateCartSummary();
 }
 
-function stepSaleQty(delta) {
-  const p = products().find((x) => x.id === activeSaleProductId);
-  if (!p) return;
-  const input = document.getElementById("saleQtyInput");
-  const next = Math.min(p.stock || 1, Math.max(1, (parseInt(input.value, 10) || 1) + delta));
-  input.value = String(next);
-  updateSaleModalCalc();
+function openSaleModal() {
+  if (!saleCart.size || savingSale) return;
+  saleField("Error").textContent = "";
+  renderBill();
+  saleField("ModalBg").classList.add("open");
+  saleField("Customer").focus();
 }
 
-function closeSaleModal() {
-  activeSaleProductId = null;
-  document.getElementById("saleModalBg").classList.remove("open");
+function closeSaleModal(force = false) {
+  if (savingSale && !force) return;
+  saleField("ModalBg").classList.remove("open");
 }
 
-function updateSaleModalCalc() {
-  const p = products().find((x) => x.id === activeSaleProductId);
-  const confirmBtn = document.getElementById("saleConfirmBtn");
-  const totalEl = document.getElementById("saleTotalPreview");
-  if (!p) {
-    confirmBtn.disabled = true;
-    totalEl.textContent = "₹0";
-    return;
+function renderBill() {
+  const customer = saleField("Customer");
+  const selected = customer.value;
+  customer.replaceChildren(
+    new Option("Walk-in customer", ""),
+    ...(window.__getCustomers?.() ?? []).map((c) => new Option(c.phone ? `${c.name} · ${c.phone}` : c.name, c.id)),
+  );
+  if (selected && !Array.from(customer.options).some((option) => option.value === selected)) {
+    customer.add(new Option("Customer unavailable", selected));
+    customer.lastElementChild.disabled = true;
   }
-  const qty = Number(document.getElementById("saleQtyInput").value);
-  const isValid = Number.isInteger(qty) && qty >= 1 && qty <= (p.stock || 0);
-  confirmBtn.textContent = isValid ? "Save sale · ₹" + (qty * p.price).toLocaleString("en-IN") : "Save sale";
-  confirmBtn.disabled = !isValid || confirmBtn.dataset.busy === "true";
-  totalEl.textContent = isValid ? "₹" + (qty * (p.price || 0)).toLocaleString("en-IN") : "₹0";
+  customer.value = selected;
+  customer.disabled = savingSale;
+  saleField("Lines").innerHTML = billItems().map(({ id, name, qty, product }) => `
+    <div class="flex items-center justify-between gap-2 py-3">
+      <div class="min-w-0 break-words text-sm">
+        <strong>${escapeHtml(product?.name ?? name)}</strong>
+        <div class="text-xs text-ink-secondary">${product ? `${money(Math.round(product.price * 100))} each · ${product.stock} in stock` : "Product unavailable"}</div>
+      </div>
+      <input class="w-16 rounded-lg border border-rule bg-paper p-2 text-sm" type="number" inputmode="numeric"
+        min="1" step="1" max="${product?.stock ?? 0}" value="${Number.isFinite(qty) ? qty : ""}"
+        aria-label="Quantity for ${escapeHtml(name)}" data-qty="${escapeHtml(id)}" ${savingSale ? "disabled" : ""}>
+      <button type="button" class="p-1 text-xs font-semibold text-terracotta" data-remove="${escapeHtml(id)}"
+        aria-label="Remove ${escapeHtml(name)} from bill" ${savingSale ? "disabled" : ""}>Remove</button>
+    </div>`).join("");
+  updateBillTotal();
 }
+
+function updateBillTotal() {
+  const items = billItems();
+  const amount = billAmount(items);
+  const valid = items.length && items.every(({ product, qty }) =>
+    product && Number.isSafeInteger(qty) && qty > 0 && qty <= product.stock,
+  ) && Number.isSafeInteger(amount) && !saleField("Customer").selectedOptions[0]?.disabled;
+  saleField("TotalPreview").textContent = valid ? money(amount) : "—";
+  saleField("ConfirmBtn").disabled = !valid || savingSale;
+  saleField("ConfirmBtn").textContent = savingSale ? "Saving…" : valid ? `Save sale · ${money(amount)}` : "Save sale";
+}
+
+saleField("Customer").addEventListener("change", updateBillTotal);
+saleField("Lines").addEventListener("input", (event) => {
+  const { qty } = event.target.dataset;
+  if (!saleCart.has(qty) || savingSale) return;
+  saleCart.get(qty).qty = event.target.valueAsNumber;
+  updateBillTotal();
+  updateCartSummary();
+});
+saleField("Lines").addEventListener("click", (event) => {
+  const id = event.target.closest("[data-remove]")?.dataset.remove;
+  if (!id || savingSale) return;
+  saleCart.delete(id);
+  updateCartSummary();
+  if (saleCart.size) renderBill();
+  else closeSaleModal();
+});
 
 async function confirmRecordSale() {
-  const p = products().find((x) => x.id === activeSaleProductId);
-  if (!p) return;
-  const qty = document.getElementById("saleQtyInput").valueAsNumber;
-  if (!Number.isInteger(qty) || qty < 1 || qty > (p.stock || 0)) return;
-
-  const confirmBtn = document.getElementById("saleConfirmBtn");
-  if (confirmBtn.disabled) return;
-  confirmBtn.dataset.busy = "true";
-  confirmBtn.disabled = true;
+  if (saleField("ConfirmBtn").disabled || !saleIsOpen() || savingSale) return;
+  const items = billItems();
+  const customerId = saleField("Customer").value;
   const signal = window.shopSignal;
+  savingSale = true;
+  saleField("Error").textContent = "";
+  renderBill();
   try {
-    const amount = qty * p.price;
-    await window.__shopRecordSale(p, qty);
+    await window.__shopRecordSale(items.map(({ id, qty, product }) => ({ id, qty, price: product.price })), customerId);
     if (signal.aborted) return;
-    closeSaleModal();
-    showToast(`Sale saved · ₹${amount.toLocaleString("en-IN")} (${qty} × ${p.name})`);
-  } catch {
-    if (!signal.aborted) showToast("Sale not recorded. Check your connection, stock and price.", "error");
+    saleCart.clear();
+    saleField("Customer").value = "";
+    closeSaleModal(true);
+    updateCartSummary();
+    showToast(`Sale saved · ${money(billAmount(items))}`);
+  } catch (error) {
+    if (!signal.aborted) {
+      saleField("Error").textContent = error?.code
+        ? "Could not save the bill. Check your connection and the Firebase database rules."
+        : error.message;
+    }
   } finally {
-    delete confirmBtn.dataset.busy;
-    updateSaleModalCalc();
+    if (!signal.aborted) {
+      savingSale = false;
+      if (saleIsOpen()) renderBill();
+    }
   }
 }
 
@@ -878,6 +939,7 @@ function resetSearches() {
 
 const historyField = (name) => document.getElementById("history" + name);
 let historyPage = 0;
+let billsPage = 0;
 let historyRange = "";
 function renderHistory() {
   const days = dayKeys().reverse();
@@ -931,11 +993,36 @@ function renderHistory() {
   historyField("Page").textContent = historyPage + 1 + " / " + pages;
   historyField("Prev").disabled = historyPage === 0;
   historyField("Next").disabled = historyPage === pages - 1;
+  renderCustomerBills(from, to);
 }
+function renderCustomerBills(from, to) {
+  const bills = (window.__getBills?.() ?? [])
+    .filter((bill) => (!from || bill.date >= from) && (!to || bill.date <= to))
+    .sort((a, b) => b.createdAt - a.createdAt);
+  const pageSize = 15;
+  const pages = Math.max(1, Math.ceil(bills.length / pageSize));
+  billsPage = Math.min(pages - 1, Math.max(0, billsPage));
+  document.getElementById("customerBills").innerHTML = bills
+    .slice(billsPage * pageSize, (billsPage + 1) * pageSize)
+    .map((bill) => `
+      <details class="py-2">
+        <summary class="cursor-pointer py-1 font-semibold">${escapeHtml(bill.customerName)} · ${escapeHtml(bill.date)} · ${money(Math.round(bill.amount * 100))}</summary>
+        <ul class="space-y-1 pl-4 pt-1 text-ink-secondary">
+          ${Object.values(bill.lines).map((line) => `<li>${escapeHtml(line.name)} × ${line.qty} · ${money(line.qty * Math.round(line.price * 100))}</li>`).join("")}
+        </ul>
+      </details>`).join("") || '<p class="text-ink-secondary">No itemized bills for these dates.</p>';
+  document.getElementById("billsPrev").disabled = billsPage === 0;
+  document.getElementById("billsNext").disabled = billsPage === pages - 1;
+  document.getElementById("billsPage").textContent = `${billsPage + 1} / ${pages}`;
+}
+document.getElementById("billsPrev").onclick = () => { billsPage--; renderHistory(); };
+document.getElementById("billsNext").onclick = () => { billsPage++; renderHistory(); };
+
 const shortcuts = document.querySelectorAll("[data-range]");
 function selectRange(range) {
   historyRange = range;
   historyPage = 0;
+  billsPage = 0;
   historyField("CustomFields").hidden = range !== "custom";
   shortcuts.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.range === range)));
   renderHistory();
@@ -970,7 +1057,11 @@ historyField("Next").onclick = () => {
 
 function resetLedger() {
   closeModal();
-  closeSaleModal();
+  savingSale = false;
+  saleCart.clear();
+  saleField("Customer").replaceChildren();
+  closeSaleModal(true);
+  updateCartSummary();
   closeRestockModal();
   closeDeleteModal();
   document.getElementById("toastBox").replaceChildren();
