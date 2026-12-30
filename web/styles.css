@@ -266,9 +266,6 @@ a:focus-visible {
   #appRoot .mnav-item {
     font-size: 9px;
   }
-  #appRoot nav[data-mobile] {
-    padding-bottom: max(6px, env(safe-area-inset-bottom));
-  }
   #authScreen > div:last-child {
     padding: 16px;
   }
@@ -309,7 +306,7 @@ a:focus-visible {
 }
 
 /* Put counter actions next to the SKU on narrow registers. */
-@media (max-width: 1050px) {
+@media (max-width: 1199px) {
   #products table,
   #inventory table,
   #products tbody,
@@ -390,8 +387,8 @@ a:focus-visible {
   #products td:last-child button,
   #inventory td:last-child button {
     margin: 0;
-    min-height: 36px;
-    min-width: 36px;
+    min-height: 44px;
+    min-width: 44px;
   }
   #products td:nth-child(6) {
     grid-column: 1;
@@ -504,4 +501,104 @@ a:focus-visible {
 #historyCustomFields[hidden],
 #categoryNameField[hidden] {
   display: none;
+}
+
+/* Keep charts and long shop data inside their columns during resize. */
+.page-view canvas {
+  max-width: 100%;
+}
+.page-view :is(td, .grid > *, summary),
+#customerBills,
+#cartSummary {
+  overflow-wrap: anywhere;
+}
+.page-view .grid > *,
+.modal-card {
+  min-width: 0;
+}
+html {
+  scroll-padding-block: 5rem;
+}
+#appRoot :is(#products, #inventory) td[colspan] {
+  grid-column: 1 / -1;
+  justify-content: center;
+}
+@media (max-width: 1023px) {
+  #appRoot nav[data-mobile] {
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  #appRoot > div:has(> main) {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+  #appRoot :is(input:not([type=checkbox]), select, textarea),
+  .modal-card :is(input, select),
+  #authScreen input {
+    font-size: 16px;
+    min-height: 44px;
+    max-width: 100%;
+  }
+  #historyShortcuts button, #cartBar button, .modal-card button,
+  #appRoot .mnav-item, #scanBill, #inventory button[onclick="openModal()"] {
+    min-height: 44px;
+  }
+  #productsSearch::placeholder, #inventorySearch::placeholder {
+    font-size: 13px;
+  }
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  #appRoot nav[data-mobile] .mnav-item {
+    font-size: 12px;
+  }
+  #products tbody, #inventory tbody {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  :is(#products, #inventory) tbody tr {
+    border-inline-end: 1px solid #f3dcc8;
+  }
+  :is(#products, #inventory) tr:has(td[colspan]) {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 480px) {
+  #appRoot main {
+    padding: 16px 12px;
+  }
+  #salesStats, #invStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  :is(#salesStats, #invStats) > div,
+  #assistant aside, .modal-card {
+    padding: 12px;
+  }
+  #dashboard :is(th, td), #sales :is(th, td) {
+    padding-inline: 8px;
+  }
+  #historyCustomFields label {
+    grid-column: 1 / -1;
+  }
+  #historyShortcuts button {
+    padding-inline: 5px;
+  }
+  #cartBar {
+    gap: 6px;
+    padding: 8px;
+  }
+  #cartSummary {
+    flex: 1 1 110px;
+    font-size: 12px;
+  }
+}
+@media (max-height: 500px) {
+  #appRoot header {
+    position: static;
+  }
+  #cartBar {
+    top: 0;
+  }
+  #moreMenu, #planModal {
+    max-height: 90dvh;
+    overflow-y: auto;
+  }
 }

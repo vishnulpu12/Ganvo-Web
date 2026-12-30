@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
     <title>Ganvo — Shubh Hisab &amp; Dukan Ledger</title>
     <link
       rel="icon"
@@ -363,7 +363,7 @@
   ====================================================================== -->
     <div id="appRoot" class="hidden min-h-screen flex-1">
       <!-- Desktop Left Navigation Rail -->
-      <aside class="hidden md:flex md:w-[248px] md:flex-col md:fixed md:inset-y-0 bg-surface border-r border-rule z-30">
+      <aside class="hidden lg:flex lg:w-[248px] lg:flex-col lg:fixed lg:inset-y-0 bg-surface border-r border-rule z-30">
         <!-- Brand Header -->
         <div class="px-5 h-16 flex items-center justify-between border-b border-rule">
           <div class="flex items-center gap-2.5 min-w-0">
@@ -540,13 +540,13 @@
       </aside>
 
       <!-- Main Workspace Column -->
-      <div class="flex-1 md:pl-[248px] flex flex-col min-w-0 pb-20 md:pb-0">
+      <div class="flex-1 lg:pl-[248px] flex flex-col min-w-0 pb-20 lg:pb-0">
         <!-- Top Utility Bar -->
         <header
           class="sticky top-0 z-20 h-16 bg-surface/95 backdrop-blur-sm border-b border-rule px-4 sm:px-8 flex items-center justify-between gap-3"
         >
           <!-- Mobile Brand Mark -->
-          <div class="flex md:hidden items-center gap-2 shrink-0">
+          <div class="flex lg:hidden items-center gap-2 shrink-0">
             <div class="w-7 h-7 rounded-[6px] bg-terracotta flex items-center justify-center">
               <svg width="25" height="25" viewBox="0 0 200 200" aria-hidden="true">
                 <path d="M36 78L52 40H148L164 78Q148 98 132 78Q116 98 100 78Q84 98 68 78Q52 98 36 78Z" fill="#FFF7ED" />
@@ -560,7 +560,7 @@
             <span class="font-display font-bold text-base text-ink">Ganvo</span>
           </div>
 
-          <span id="istDateBadge" class="hidden md:block text-sm text-ink-secondary">IST</span>
+          <span id="istDateBadge" class="hidden lg:block text-sm text-ink-secondary">IST</span>
           <!-- Right Date Pill & Primary Action -->
           <div class="flex items-center gap-2.5 shrink-0">
             <button
@@ -709,7 +709,7 @@
               </button>
             </div>
 
-            <div id="cartBar" hidden class="sticky top-2 z-10 [&:not([hidden])]:flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rule bg-surface p-3 shadow-sheet">
+            <div id="cartBar" hidden class="sticky top-16 z-10 [&:not([hidden])]:flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rule bg-surface p-3 shadow-sheet">
               <span id="cartSummary" role="status" class="text-sm font-semibold"></span>
               <button type="button" onclick="openSaleModal()" class="rounded-lg bg-terracotta px-4 py-2 text-sm font-semibold text-white">Review bill</button>
             </div>
@@ -1114,7 +1114,7 @@
 
           <section id="customers" class="page-view hidden space-y-6">
             <h2 class="font-display font-bold text-xl">Customers and udhar</h2>
-            <form id="custForm" class="bg-surface border border-rule rounded-xl p-5 grid gap-3 sm:grid-cols-4 items-end">
+            <form id="custForm" class="bg-surface border border-rule rounded-xl p-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4 items-end">
               <label class="block text-sm font-medium"
                 >Customer name<input
                   id="cName"
@@ -1180,7 +1180,7 @@
             </div>
             <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_280px] items-start">
               <form id="setForm" class="bg-surface border border-rule rounded-xl">
-                <fieldset class="p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <fieldset class="p-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   <legend class="sr-only">Shop details</legend>
                   <h3 class="sm:col-span-2 lg:col-span-3 font-display font-semibold">Shop details</h3>
                   <label class="block text-[13px] font-medium"
@@ -1299,7 +1299,7 @@
       <nav
         data-mobile
         aria-label="Ledger views"
-        class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-rule px-1 py-1.5 flex items-center justify-around overflow-x-auto"
+        class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-rule px-1 py-1.5 flex items-center justify-around overflow-x-auto"
       >
         <button
           onclick="showPage('dashboard')"

@@ -152,6 +152,15 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     expect(ui('#productTable tbody tr')).to_have_count(2)
     assert page.evaluate("window.activePath")=="users/ownerA"
     expect(ui('#pPlan')).to_have_text('Paid')
+    desktop = page.viewport_size
+    for width, height in [(320, 640), (640, 360), (768, 1024), (1024, 768), (1920, 1080)]:
+        page.set_viewport_size({"width": width, "height": height})
+        assert ui("nav[data-mobile]").is_visible() == (width < 1024)
+        for section in page.evaluate("pages"):
+            page.evaluate("showPage", section)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (section, width)
+    page.set_viewport_size(desktop)
+    page.evaluate("showPage", "dashboard")
     assert ui('#topList b').count()==0
     expect(ui('#productsSearch')).to_be_hidden()
     ui('[data-nav="sales"]').click()
