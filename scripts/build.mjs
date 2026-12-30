@@ -8,6 +8,7 @@ if (siteKey) {
   html = html.replace("</head>", `<meta name="ganvo-app-check" content="${siteKey}"></head>`);
 }
 await writeFile("public/index.html", html);
+await copyFile("web/_headers", "public/_headers");
 await copyFile("web/google.svg", "public/google.svg");
 for (const script of [
   "app.js",
