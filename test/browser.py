@@ -442,6 +442,10 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     ]""")
     page.reload(wait_until='domcontentloaded')
     page.evaluate("window.ready=true; pending.forEach(fn=>fn()); switchAccount(null)")
+    expect(ui('.auth-story h1')).to_be_visible()
+    expect(ui('.sample-register')).to_be_visible()
+    assert ui('.sample-register').bounding_box()['y'] >= ui('#emailToggle').bounding_box()['y'] + ui('#emailToggle').bounding_box()['height']
+    assert ui('#authScreen').evaluate('el => el.scrollWidth <= el.clientWidth')
     expect(ui('#gvGoogle')).to_be_visible()
     ui('#gvNum').fill('9000000000')
     ui('#gvSend').click()
