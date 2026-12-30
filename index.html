@@ -136,7 +136,7 @@
                 </g>
               </svg>
             </div>
-            <div class="flex items-baseline gap-2.5">
+            <div class="auth-brand flex items-baseline gap-2.5">
               <span class="font-display font-bold text-xl tracking-tight text-ink">Ganvo</span>
               <span
                 class="font-mono text-[10px] font-semibold tracking-widest uppercase px-2 py-0.5 rounded bg-terracotta-tint text-terracotta border border-terracotta-border"
@@ -146,6 +146,11 @@
             </div>
           </div>
           <span class="font-mono text-[11px] text-ink-muted">VER 2.4 • IST</span>
+          <div class="mobile-auth-actions flex md:hidden items-center gap-2 text-xs font-semibold">
+            <button type="button" id="mobileLogin" class="h-11 px-2">Log in</button>
+            <button type="button" id="mobileSignup" class="h-11 px-3 rounded-lg bg-terracotta text-white">Sign up</button>
+          </div>
+          <button type="button" id="authBack" class="h-11 px-2 text-sm font-semibold text-terracotta">← Back</button>
         </div>
 
         <!-- Center Typography & Ruled Ledger Preview Sheet -->
@@ -167,7 +172,7 @@
               <div class="flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full bg-emerald-ink"></span>
                 <span class="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
-                  Sample Daily Register • Aaj Ka Hisab
+                  Sample Daily Register<span class="hidden sm:inline"> • Aaj Ka Hisab</span>
                 </span>
               </div>
               <span class="font-mono text-[11px] text-ink-muted tabular">INR (₹)</span>

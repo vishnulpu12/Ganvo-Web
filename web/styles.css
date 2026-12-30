@@ -628,7 +628,29 @@ html {
     padding: 20px;
   }
 }
+#authBack {
+  display: none;
+}
 @media (max-width: 767px) {
+  .auth-brand {
+    flex-direction: column;
+    line-height: 1;
+    gap: 2px;
+  }
+  .auth-brand span:last-child {
+    padding: 0;
+    background: transparent;
+    border: 0;
+    font-size: 8px;
+  }
+  #authScreen:not(.form-open) > div:last-child,
+  #authScreen.form-open .auth-story,
+  #authScreen.form-open .mobile-auth-actions {
+    display: none;
+  }
+  #authScreen.form-open #authBack {
+    display: block;
+  }
   #authScreen:not(.hidden) {
     display: grid;
     grid-template-columns: minmax(0, 440px);
@@ -645,7 +667,7 @@ html {
     display: contents;
   }
   .auth-story > p:first-child {
-    margin: 22px 0 7px;
+    margin: clamp(32px, 7vh, 64px) 0 10px;
     font-size: 10px;
   }
   #authScreen > div:last-child {

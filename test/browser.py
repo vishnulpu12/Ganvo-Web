@@ -361,6 +361,8 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
         ui('[data-nav="settings"]').click()
         ui('#settings [onclick="logoutUser()"]').click()
         expect(ui('#authScreen')).to_be_visible()
+        if ui('#mobileLogin').is_visible():
+            ui('#mobileLogin').click()
     logout()
     ui('#gvGoogle').click()
     expect(ui('#appRoot')).to_be_visible()
@@ -444,7 +446,13 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     page.evaluate("window.ready=true; pending.forEach(fn=>fn()); switchAccount(null)")
     expect(ui('.auth-story h1')).to_be_visible()
     expect(ui('.sample-register')).to_be_visible()
-    assert ui('.sample-register').bounding_box()['y'] >= ui('#emailToggle').bounding_box()['y'] + ui('#emailToggle').bounding_box()['height']
+    expect(ui('#gvNum')).to_be_hidden()
+    ui('#mobileSignup').click()
+    expect(ui('#authTitle')).to_have_text('Sign up')
+    ui('#authBack').click()
+    expect(ui('.sample-register')).to_be_visible()
+    ui('#mobileLogin').click()
+    expect(ui('#authTitle')).to_have_text('Log in to your dukan')
     assert ui('#authScreen').evaluate('el => el.scrollWidth <= el.clientWidth')
     expect(ui('#gvGoogle')).to_be_visible()
     ui('#gvNum').fill('9000000000')

@@ -520,7 +520,26 @@ function showEmail(on) {
   if (on) $("authEmail").focus();
 }
 $("emailToggle").onclick = () => showEmail($("authForm").classList.contains("hidden"));
+function renderMobileAuth() {
+  const mode = history.state?.mobileAuth;
+  $("authScreen").classList.toggle("form-open", !!mode);
+  $("authScreen").scrollTop = 0;
+  if (mode) setAuthMode(mode);
+}
+function openMobileAuth(mode) {
+  history.pushState({ ...history.state, mobileAuth: mode }, "");
+  renderMobileAuth();
+}
+$("mobileLogin").onclick = () => openMobileAuth("login");
+$("mobileSignup").onclick = () => openMobileAuth("signup");
+$("authBack").onclick = () => history.back();
+window.addEventListener("popstate", () => {
+  if (!currentUser) renderMobileAuth();
+});
 window.setAuthMode = (mode) => {
+  if (history.state?.mobileAuth && history.state.mobileAuth !== mode) {
+    history.replaceState({ ...history.state, mobileAuth: mode }, "");
+  }
   signup = mode === "signup";
   for (const [name, active] of [
     ["loginTab", !signup],
@@ -717,7 +736,12 @@ function openSession(user) {
   $("storageBanner").classList.add("hidden");
   $("helpBox").classList.add("hidden");
   showEmail(false);
-  setAuthMode("login");
+  if (user && history.state?.mobileAuth) {
+    const { mobileAuth, ...state } = history.state;
+    history.replaceState(state, "");
+  }
+  setAuthMode(history.state?.mobileAuth || "login");
+  renderMobileAuth();
   startAssistant(user, session.signal);
   resetLedger();
   showCustomers();
