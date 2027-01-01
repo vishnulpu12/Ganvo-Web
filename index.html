@@ -574,7 +574,7 @@
                 <path d="M9 21h6v-1H9v1zm3-19a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2z" /></svg
               >Quick Tips
             </button>
-            <button type="button" onclick="showPage('settings')" data-nav="settings" aria-label="My profile">
+            <button type="button" onclick="document.getElementById('moreMenu').showModal()" aria-haspopup="dialog" data-nav="settings" aria-label="More menu">
               <div
                 id="profileAvatar"
                 class="w-8 h-8 rounded-lg bg-terracotta-tint border border-terracotta-border text-terracotta font-mono font-semibold text-xs flex items-center justify-center shrink-0"
@@ -1386,8 +1386,15 @@
             <path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21c0-4 3-6 7-6s7 2 7 6M16 3a4 4 0 0 1 0 8M18 15c3 .5 4 3 4 6" /></svg
           ><span>Udhar</span>
         </button>
-        <button data-mnav="more" class="mnav-item" aria-haspopup="dialog" onclick="document.getElementById('moreMenu').showModal()">
-          <span class="text-base leading-5" aria-hidden="true">•••</span><span>More</span>
+        <button
+          onclick="showPage('assistant')"
+          data-mnav="assistant"
+          class="mnav-item flex flex-col items-center gap-0.5 py-1 px-2 rounded text-ink-secondary text-[10px] font-medium"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.74V16a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-1.26A7 7 0 0 0 12 2Z" />
+          </svg>
+          <span>Tips</span>
         </button>
       </nav>
       <dialog id="moreMenu" class="m-auto bg-surface text-ink rounded-xl p-5 w-[min(90vw,360px)] shadow-sheet backdrop:bg-ink/40" aria-label="More options">
