@@ -158,7 +158,7 @@
           </h1>
           <p class="text-ink-secondary text-sm leading-relaxed mt-3.5">
             Built for Indian kirana, general retail, and wholesale counters. Log daily sales in two taps, catch low-stock SKUs early,
-            and query your ledger through Ganvo Sahayak.
+            and track insights with free Quick Tips.
           </p>
 
           <!-- Tactile Printed Ledger Sheet Specimen -->
@@ -500,7 +500,7 @@
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
               <line x1="9" y1="10" x2="15" y2="10" />
             </svg>
-            <span>Ganvo Sahayak</span>
+            <span>Quick Tips</span>
           </button>
           <button
             onclick="showPage('customers')"
@@ -1048,20 +1048,19 @@
                       </svg>
                     </div>
                     <div>
-                      <h3 class="font-display font-bold text-sm text-ink">Ganvo Sahayak</h3>
+                      <h3 class="font-display font-bold text-sm text-ink">Quick Tips</h3>
                       <div class="flex items-center gap-1.5 font-mono text-[10px] text-emerald-ink mt-0.5">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-ink"></span>
-                        <span id="creditStatus" aria-live="polite">Free Quick Queries</span>
+                        <span id="creditStatus" aria-live="polite">100% Free Shop Insights</span>
                       </div>
                     </div>
                   </div>
                   <button
                     type="button"
                     id="planButton"
-                    onclick="openPlans()"
-                    class="shrink-0 font-semibold text-xs text-terracotta rounded-lg px-3 py-2 border border-terracotta-border hover:bg-terracotta-tint"
+                    class="hidden shrink-0 font-semibold text-xs text-terracotta rounded-lg px-3 py-2 border border-terracotta-border hover:bg-terracotta-tint"
                   >
-                    AI plans
+                    Free
                   </button>
                 </div>
 
@@ -1076,13 +1075,13 @@
                     <div
                       class="bg-surface border border-rule rounded-xl rounded-tl-none px-4 py-3 text-xs sm:text-sm text-ink leading-relaxed shadow-hairline"
                     >
-                      Namaste. Choose a free <strong>Quick Query</strong> for an instant shop report. With Ganvo AI, you can also ask your own questions about sales, products and stock.
+                      Namaste! Choose any free <strong>Quick Query</strong> below for an instant insight calculated directly from your live shop data. No paid plans needed — Ganvo is 100% free!
                     </div>
                   </div>
                 </div>
 
                 <!-- Input Bar -->
-                <button id="unlockChat" onclick="openPlans()" class="p-4 border-t border-rule text-terracotta bg-terracotta-tint font-semibold text-sm">Unlock chat with Ganvo AI</button>
+                <button id="unlockChat" class="hidden p-4 border-t border-rule text-terracotta bg-terracotta-tint font-semibold text-sm">Free</button>
                 <div id="chatBar" class="hidden p-3.5 border-t border-rule bg-surface flex items-center gap-2.5">
                   <input
                     id="chatInput"
@@ -1156,7 +1155,7 @@
                 onclick="showPage('assistant')"
                 class="py-2 px-4 rounded-lg bg-terracotta text-white font-semibold text-sm mt-4"
               >
-                Ask Ganvo Sahayak
+                Open Quick Tips
               </button>
             </div>
           </section>
@@ -1269,8 +1268,8 @@
                   <h3 class="font-display font-semibold mb-1">Summary</h3>
                   <dl class="text-sm divide-y divide-rule">
                     <div class="flex justify-between gap-3 py-1.5">
-                      <dt class="text-ink-secondary">Plan</dt>
-                      <dd id="pPlan" class="font-semibold text-emerald-ink"></dd>
+                      <dt class="text-ink-secondary">Account</dt>
+                      <dd id="pPlan" class="font-semibold text-emerald-ink">Authorized Free</dd>
                     </div>
                     <div class="flex justify-between gap-3 py-1.5">
                       <dt class="text-ink-secondary">Products</dt>
@@ -1395,7 +1394,7 @@
         <div class="flex items-center justify-between"><strong>More</strong><button class="px-3 py-2 text-terracotta" onclick="this.closest('dialog').close()">Close</button></div>
         <div class="grid text-sm font-medium">
           <button onclick="showPage('sales')">Sales history</button>
-          <button onclick="showPage('assistant')">Ganvo Sahayak</button>
+          <button onclick="showPage('assistant')">Quick Tips</button>
           <button onclick="showPage('reports')">Reports</button>
           <button onclick="showPage('settings')">Settings</button>
         </div>
@@ -1638,11 +1637,11 @@
       class="p-0 mx-auto my-auto rounded-xl bg-surface shadow-sheet border border-rule text-ink w-[min(92vw,460px)] backdrop:bg-ink/40">
       <div class="p-5 sm:p-6 space-y-4">
         <div class="flex justify-between items-center">
-          <h2 id="planTitle" class="font-display font-bold text-xl">Ganvo AI</h2>
+          <h2 id="planTitle" class="font-display font-bold text-xl">Ganvo is 100% Free</h2>
           <button type="button" onclick="document.getElementById('planModal').close()" aria-label="Close plans"
             class="text-xl px-2 rounded-lg hover:bg-paper">×</button>
         </div>
-        <p class="text-sm text-ink-secondary">Ask custom questions about your shop. Each successful report costs one credit. Quick Queries are always free.</p>
+        <p class="text-sm text-ink-secondary">All shop reports, Quick Tips, billing, stock tracking, and udhar management are completely free for all shopkeepers.</p>
         <div class="rounded-lg p-3 bg-paper text-sm">
           <div class="flex justify-between items-center">
             <strong id="planBalance" class="text-emerald-ink"></strong>
@@ -1652,9 +1651,8 @@
         </div>
         <div id="packList" class="space-y-2"></div>
         <p id="paymentStatus" role="status" class="text-xs text-ink-secondary"></p>
-        <p class="text-xs text-ink-secondary leading-relaxed">One-time payments in INR via Razorpay. Each pack starts when confirmed and expires separately. No automatic renewal.</p>
-        <p class="text-xs text-ink-secondary leading-relaxed">Custom chat sends your question and up to 200 product names to Gemini. Sales reports cover the latest 90 recorded days.</p>
-        <button id="openAssistant" class="w-full rounded-lg text-sm font-semibold py-3 bg-terracotta text-white">Open Sahayak</button>
+        <p class="text-xs text-ink-secondary leading-relaxed">No subscriptions, no AI fees, and no hidden charges. Your shop data stays securely under your own account.</p>
+        <button id="openAssistant" class="w-full rounded-lg text-sm font-semibold py-3 bg-terracotta text-white">Open Quick Tips</button>
       </div>
     </dialog>
   </body>

@@ -403,7 +403,7 @@ function listenToShop(user) {
       }
       if ($("obSetup").classList.contains("hidden")) $("gvOnboard").classList.add("hidden");
       if (!loaded || plan !== previousPlan) {
-        $("pPlan").textContent = plan === "paid" ? "Paid" : "Free";
+        $("pPlan").textContent = "100% Free";
         if (loaded) window.checkPlan();
       }
       products = rows(snapshot.child("data/products")).filter(
