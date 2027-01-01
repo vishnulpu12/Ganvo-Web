@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Ganvo — Shubh Hisab &amp; Dukan Ledger</title>
     <link
       rel="icon"
@@ -36,32 +36,32 @@
           >Email<input
             id="obEmail" maxlength="254"
             type="email"
-            class="flex-1 w-full h-11 px-3 text-sm bg-transparent outline-none read-only:bg-paper"
+            class="mt-1.5 w-full h-11 px-3 text-sm bg-surface border border-rule rounded-lg outline-none focus:border-terracotta read-only:bg-paper"
             required /></label
         ><label class="block text-[13px] font-medium"
           >Mobile number<input
             id="obMobile"
             type="tel"
-            class="flex-1 w-full h-11 px-3 text-sm bg-transparent outline-none read-only:bg-paper"
+            class="mt-1.5 w-full h-11 px-3 text-sm bg-surface border border-rule rounded-lg outline-none focus:border-terracotta read-only:bg-paper"
             pattern="[+]?[0-9]{10,15}"
             required /></label
         ><label class="block text-[13px] font-medium"
           >Owner name<input
             id="obOwner" maxlength="100"
             type="text"
-            class="flex-1 w-full h-11 px-3 text-sm bg-transparent outline-none read-only:bg-paper"
+            class="mt-1.5 w-full h-11 px-3 text-sm bg-surface border border-rule rounded-lg outline-none focus:border-terracotta read-only:bg-paper"
             required /></label
         ><label class="block text-[13px] font-medium"
           >Shop name<input
             id="obShop" maxlength="150"
             type="text"
-            class="flex-1 w-full h-11 px-3 text-sm bg-transparent outline-none read-only:bg-paper"
+            class="mt-1.5 w-full h-11 px-3 text-sm bg-surface border border-rule rounded-lg outline-none focus:border-terracotta read-only:bg-paper"
             required
         /></label>
         <label class="block text-[13px] font-medium"
           >Type of shop<select
             id="obType"
-            class="flex-1 w-full h-11 px-3 text-sm bg-transparent outline-none read-only:bg-paper"
+            class="mt-1.5 w-full h-11 px-3 text-sm bg-surface border border-rule rounded-lg outline-none focus:border-terracotta read-only:bg-paper"
           ></select
         ></label>
         <label class="block text-[13px] font-medium"
@@ -122,7 +122,7 @@
   ====================================================================== -->
     <div id="authScreen" class="fixed inset-0 z-40 flex bg-paper overflow-y-auto border-t-[3px] border-terracotta">
       <!-- Left Architectural Ledger Showcase (Zero blobs, zero gradients) -->
-      <div class="auth-showcase flex md:w-[52%] bg-[#FFF0E0] architectural-grid border-r border-rule flex-col justify-between p-12 xl:p-16">
+      <div class="hidden lg:flex lg:w-[52%] bg-[#FFF0E0] architectural-grid border-r border-rule flex-col justify-between p-12 xl:p-16">
         <!-- Top Brand Lockup -->
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-3">
@@ -136,7 +136,7 @@
                 </g>
               </svg>
             </div>
-            <div class="auth-brand flex items-baseline gap-2.5">
+            <div class="flex items-baseline gap-2.5">
               <span class="font-display font-bold text-xl tracking-tight text-ink">Ganvo</span>
               <span
                 class="font-mono text-[10px] font-semibold tracking-widest uppercase px-2 py-0.5 rounded bg-terracotta-tint text-terracotta border border-terracotta-border"
@@ -146,20 +146,15 @@
             </div>
           </div>
           <span class="font-mono text-[11px] text-ink-muted">VER 2.4 • IST</span>
-          <div class="mobile-auth-actions flex md:hidden items-center gap-2 text-xs font-semibold">
-            <button type="button" id="mobileLogin" class="h-11 px-2">Log in</button>
-            <button type="button" id="mobileSignup" class="h-11 px-3 rounded-lg bg-terracotta text-white">Sign up</button>
-          </div>
-          <button type="button" id="authBack" class="h-11 px-2 text-sm font-semibold text-terracotta">← Back</button>
         </div>
 
         <!-- Center Typography & Ruled Ledger Preview Sheet -->
-        <div class="auth-story max-w-lg my-auto py-8">
+        <div class="max-w-lg my-auto py-8">
           <p class="font-mono text-[11px] font-semibold uppercase tracking-widest text-terracotta mb-3">
             DIGITAL BAHI-KHATA &amp; INVENTORY LEDGER
           </p>
           <h1 class="font-display font-bold text-3xl xl:text-[38px] leading-[1.16] tracking-tight text-ink">
-            Every rupee accounted.<br />Every shelf in control.
+            Every rupee accounted. Every shelf in control.
           </h1>
           <p class="text-ink-secondary text-sm leading-relaxed mt-3.5">
             Built for Indian kirana, general retail, and wholesale counters. Log daily sales in two taps, catch low-stock SKUs early,
@@ -167,12 +162,12 @@
           </p>
 
           <!-- Tactile Printed Ledger Sheet Specimen -->
-          <div class="sample-register mt-8 bg-surface border border-rule rounded-xl shadow-sheet overflow-hidden">
+          <div class="mt-8 bg-surface border border-rule rounded-xl shadow-sheet overflow-hidden">
             <div class="px-5 py-3.5 bg-[#FFFAF3] border-b border-rule flex items-center justify-between">
               <div class="flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full bg-emerald-ink"></span>
                 <span class="font-mono text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
-                  Sample Daily Register<span class="hidden sm:inline"> • Aaj Ka Hisab</span>
+                  Sample Daily Register • Aaj Ka Hisab
                 </span>
               </div>
               <span class="font-mono text-[11px] text-ink-muted tabular">INR (₹)</span>
@@ -231,6 +226,33 @@
       <!-- Right Form Column -->
       <div class="flex-1 flex items-center justify-center p-6 sm:p-10 bg-paper">
         <div class="w-full max-w-[400px]">
+          <!-- Mobile Header -->
+          <div class="flex lg:hidden items-center justify-between mb-6">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-[8px] bg-terracotta flex items-center justify-center">
+                <svg width="29" height="29" viewBox="0 0 200 200" aria-hidden="true">
+                  <path d="M36 78L52 40H148L164 78Q148 98 132 78Q116 98 100 78Q84 98 68 78Q52 98 36 78Z" fill="#FFF7ED" />
+                  <path
+                    d="M100 100V132C100 170 144 172 144 142"
+                    fill="none"
+                    stroke="#FFF7ED"
+                    stroke-width="18"
+                    stroke-linecap="round"
+                  />
+                  <g fill="#FCD34D">
+                    <circle cx="76" cy="112" r="7" />
+                    <circle cx="124" cy="112" r="7" />
+                  </g>
+                </svg>
+              </div>
+              <span class="font-display font-bold text-lg text-ink">Ganvo</span>
+              <span
+                class="font-mono text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-terracotta-tint text-terracotta border border-terracotta-border"
+                >SHUBH HISAB</span
+              >
+            </div>
+          </div>
+
           <div class="bg-surface border border-rule rounded-xl p-7 shadow-sheet">
             <h2 id="authTitle" class="font-display font-bold text-xl text-ink tracking-tight">Log in to your dukan</h2>
             <p id="authSubtitle" class="text-xs text-ink-secondary mt-1">Use your phone number, Google or email.</p>
@@ -266,7 +288,7 @@
                     placeholder="10-digit mobile number"
                     maxlength="22"
                     required
-                    class="flex-1 w-full h-11 px-3 text-sm bg-transparent outline-none read-only:bg-paper" /></label
+                    class="mt-1.5 w-full h-11 px-3 text-sm bg-surface border border-rule rounded-lg outline-none focus:border-terracotta read-only:bg-paper" /></label
                 ><button id="gvSend" class="w-full h-11 rounded-lg bg-terracotta text-white text-sm font-semibold disabled:opacity-60">
                   Send OTP
                 </button>
@@ -282,7 +304,7 @@
                     pattern="[0-9]{6}"
                     maxlength="6"
                     required
-                    class="flex-1 w-full h-11 px-3 text-sm bg-transparent outline-none read-only:bg-paper" /></label
+                    class="mt-1.5 w-full h-11 px-3 text-sm bg-surface border border-rule rounded-lg outline-none focus:border-terracotta read-only:bg-paper" /></label
                 ><button class="w-full h-11 rounded-lg bg-terracotta text-white text-sm font-semibold disabled:opacity-60">
                   Verify OTP
                 </button>
@@ -341,7 +363,7 @@
   ====================================================================== -->
     <div id="appRoot" class="hidden min-h-screen flex-1">
       <!-- Desktop Left Navigation Rail -->
-      <aside class="hidden lg:flex lg:w-[248px] lg:flex-col lg:fixed lg:inset-y-0 bg-surface border-r border-rule z-30">
+      <aside class="hidden md:flex md:w-[248px] md:flex-col md:fixed md:inset-y-0 bg-surface border-r border-rule z-30">
         <!-- Brand Header -->
         <div class="px-5 h-16 flex items-center justify-between border-b border-rule">
           <div class="flex items-center gap-2.5 min-w-0">
@@ -518,13 +540,13 @@
       </aside>
 
       <!-- Main Workspace Column -->
-      <div class="flex-1 lg:pl-[248px] flex flex-col min-w-0 pb-20 lg:pb-0">
+      <div class="flex-1 md:pl-[248px] flex flex-col min-w-0 pb-20 md:pb-0">
         <!-- Top Utility Bar -->
         <header
           class="sticky top-0 z-20 h-16 bg-surface/95 backdrop-blur-sm border-b border-rule px-4 sm:px-8 flex items-center justify-between gap-3"
         >
           <!-- Mobile Brand Mark -->
-          <div class="flex lg:hidden items-center gap-2 shrink-0">
+          <div class="flex md:hidden items-center gap-2 shrink-0">
             <div class="w-7 h-7 rounded-[6px] bg-terracotta flex items-center justify-center">
               <svg width="25" height="25" viewBox="0 0 200 200" aria-hidden="true">
                 <path d="M36 78L52 40H148L164 78Q148 98 132 78Q116 98 100 78Q84 98 68 78Q52 98 36 78Z" fill="#FFF7ED" />
@@ -538,19 +560,19 @@
             <span class="font-display font-bold text-base text-ink">Ganvo</span>
           </div>
 
-          <span id="istDateBadge" class="hidden lg:block text-sm text-ink-secondary">IST</span>
+          <span id="istDateBadge" class="hidden md:block text-sm text-ink-secondary">IST</span>
           <!-- Right Date Pill & Primary Action -->
           <div class="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onclick="openPlans()" id="ganvoAI"
-              aria-label="Get Ganvo AI"
-              title="Get Ganvo AI"
+              onclick="showPage('assistant')" id="ganvoAI"
+              aria-label="Quick Tips"
+              title="Quick Tips"
               class="h-8 px-2.5 flex items-center gap-1.5 rounded-lg bg-terracotta text-white text-xs font-semibold"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z" /></svg
-              >Ganvo AI
+                <path d="M9 21h6v-1H9v1zm3-19a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2z" /></svg
+              >Quick Tips
             </button>
             <button type="button" onclick="showPage('settings')" data-nav="settings" aria-label="My profile">
               <div
@@ -687,7 +709,7 @@
               </button>
             </div>
 
-            <div id="cartBar" hidden class="sticky top-16 z-10 [&:not([hidden])]:flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rule bg-surface p-3 shadow-sheet">
+            <div id="cartBar" hidden class="sticky top-2 z-10 [&:not([hidden])]:flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rule bg-surface p-3 shadow-sheet">
               <span id="cartSummary" role="status" class="text-sm font-semibold"></span>
               <button type="button" onclick="openSaleModal()" class="rounded-lg bg-terracotta px-4 py-2 text-sm font-semibold text-white">Review bill</button>
             </div>
@@ -1092,7 +1114,7 @@
 
           <section id="customers" class="page-view hidden space-y-6">
             <h2 class="font-display font-bold text-xl">Customers and udhar</h2>
-            <form id="custForm" class="bg-surface border border-rule rounded-xl p-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4 items-end">
+            <form id="custForm" class="bg-surface border border-rule rounded-xl p-5 grid gap-3 sm:grid-cols-4 items-end">
               <label class="block text-sm font-medium"
                 >Customer name<input
                   id="cName"
@@ -1158,7 +1180,7 @@
             </div>
             <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_280px] items-start">
               <form id="setForm" class="bg-surface border border-rule rounded-xl">
-                <fieldset class="p-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <fieldset class="p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <legend class="sr-only">Shop details</legend>
                   <h3 class="sm:col-span-2 lg:col-span-3 font-display font-semibold">Shop details</h3>
                   <label class="block text-[13px] font-medium"
@@ -1204,6 +1226,35 @@
                       type="email"
                       class="mt-1 w-full h-10 px-3 text-sm bg-surface border border-rule rounded-lg outline-none focus:border-terracotta focus:ring-2 focus:ring-terracotta-tint read-only:bg-paper read-only:text-ink-secondary"
                       readonly
+                  /></label>
+                  <label class="block text-[13px] font-medium"
+                    >Pincode (optional)<input
+                      id="sPincode"
+                      maxlength="12"
+                      inputmode="numeric"
+                      placeholder="e.g. 144001"
+                      class="mt-1 w-full h-10 px-3 text-sm bg-surface border border-rule rounded-lg outline-none focus:border-terracotta focus:ring-2 focus:ring-terracotta-tint"
+                  /></label>
+                  <label class="block text-[13px] font-medium"
+                    >GSTIN (optional)<input
+                      id="sGstin"
+                      maxlength="20"
+                      placeholder="e.g. 22AAAAA0000A1Z5"
+                      class="mt-1 w-full h-10 px-3 text-sm bg-surface border border-rule rounded-lg outline-none focus:border-terracotta focus:ring-2 focus:ring-terracotta-tint uppercase"
+                  /></label>
+                  <label class="block text-[13px] font-medium"
+                    >UPI ID (for bill QR)<input
+                      id="sUpiId"
+                      maxlength="100"
+                      placeholder="e.g. yourshop@upi"
+                      class="mt-1 w-full h-10 px-3 text-sm bg-surface border border-rule rounded-lg outline-none focus:border-terracotta focus:ring-2 focus:ring-terracotta-tint"
+                  /></label>
+                  <label class="block text-[13px] font-medium"
+                    >Bill Footer / Return Note<input
+                      id="sReturnNote"
+                      maxlength="250"
+                      placeholder="e.g. Goods once sold will not be returned"
+                      class="mt-1 w-full h-10 px-3 text-sm bg-surface border border-rule rounded-lg outline-none focus:border-terracotta focus:ring-2 focus:ring-terracotta-tint"
                   /></label>
                 </fieldset>
                 <div class="px-4 py-3 border-t border-rule flex items-center justify-end gap-4">
@@ -1254,10 +1305,14 @@
                   >
                     Get help
                   </button>
-                  <div id="helpBox" class="hidden mt-3 text-sm">
-                    <p>
-                      Open Billing to record a sale and Stock &amp; Restock to manage products. Use Quick Queries for free shop reports. Open Ganvo AI to unlock custom questions.
+                  <div id="helpBox" class="hidden mt-3 text-sm space-y-2">
+                    <p class="text-ink-secondary">
+                      Open Billing to record a sale and Stock &amp; Restock to manage products. Use Quick Tips for free shop insights calculated from your live data.
                     </p>
+                    <div class="flex flex-col gap-1.5 pt-1">
+                      <a href="https://t.me/+O5MdF06Hpic1YjE1" target="_blank" rel="noopener noreferrer" class="text-terracotta font-semibold hover:underline">Join Telegram Support →</a>
+                      <a href="mailto:ganvo.help@gmail.com?subject=Ganvo%20Support" class="text-terracotta font-semibold hover:underline">Email: ganvo.help@gmail.com</a>
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -1277,7 +1332,7 @@
       <nav
         data-mobile
         aria-label="Ledger views"
-        class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-rule px-1 py-1.5 flex items-center justify-around overflow-x-auto"
+        class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-surface border-t border-rule px-1 py-1.5 flex items-center justify-around overflow-x-auto"
       >
         <button
           onclick="showPage('dashboard')"

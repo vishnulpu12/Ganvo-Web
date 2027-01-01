@@ -36,16 +36,6 @@ const firebaseConfig = {
   measurementId: "G-W7SQ7RVKGM",
 };
 const fbApp = initializeApp(firebaseConfig);
-const siteKey = document.querySelector('meta[name="ganvo-app-check"]')?.content;
-if (siteKey) {
-  const { initializeAppCheck, ReCaptchaV3Provider, getToken } =
-    await import("https://www.gstatic.com/firebasejs/10.13.0/firebase-app-check.js");
-  const check = initializeAppCheck(fbApp, {
-    provider: new ReCaptchaV3Provider(siteKey),
-    isTokenAutoRefreshEnabled: true,
-  });
-  window.ganvoAppToken = async () => (await getToken(check)).token;
-}
 const db = getDatabase(fbApp);
 const auth = getAuth(fbApp);
 
@@ -267,6 +257,10 @@ function applyProfile(data) {
   $("sShop").value = shop;
   $("sCity").value = data.city || "";
   $("sAddress").value = data.address || "";
+  if ($("sPincode")) $("sPincode").value = data.pincode || "";
+  if ($("sGstin")) $("sGstin").value = data.gstin || "";
+  if ($("sUpiId")) $("sUpiId").value = data.upiId || "";
+  if ($("sReturnNote")) $("sReturnNote").value = data.returnNote || "";
   $("sLimit").value = window.__gvLimit;
   $("sPhone").value = currentUser?.phoneNumber || data.ownerPhone || "";
   $("sPhone").readOnly = !!$("sPhone").value;
@@ -285,6 +279,10 @@ $("setForm").addEventListener("submit", async (event) => {
     businessType: $("sType").value,
     address: $("sAddress").value.trim(),
     city: $("sCity").value.trim(),
+    pincode: ($("sPincode")?.value || "").trim(),
+    gstin: ($("sGstin")?.value || "").trim().toUpperCase(),
+    upiId: ($("sUpiId")?.value || "").trim(),
+    returnNote: ($("sReturnNote")?.value || "").trim(),
     lowStockLimit: $("sLimit").valueAsNumber,
   };
   if (!data.name || !data.shop) {
@@ -301,7 +299,14 @@ $("setForm").addEventListener("submit", async (event) => {
 });
 $("shareCard").addEventListener("click", async () => {
   const { signal } = session;
-  const text = [profile.shop, profile.businessType, profile.address, profile.city, $("sPhone").value]
+  const text = [
+    profile.shop,
+    profile.businessType,
+    [profile.address, profile.city, profile.pincode].filter(Boolean).join(", "),
+    profile.gstin ? `GSTIN: ${profile.gstin}` : "",
+    profile.upiId ? `UPI: ${profile.upiId}` : "",
+    $("sPhone").value,
+  ]
     .filter(Boolean)
     .join("\n");
   try {
@@ -520,26 +525,7 @@ function showEmail(on) {
   if (on) $("authEmail").focus();
 }
 $("emailToggle").onclick = () => showEmail($("authForm").classList.contains("hidden"));
-function renderMobileAuth() {
-  const mode = history.state?.mobileAuth;
-  $("authScreen").classList.toggle("form-open", !!mode);
-  $("authScreen").scrollTop = 0;
-  if (mode) setAuthMode(mode);
-}
-function openMobileAuth(mode) {
-  history.pushState({ ...history.state, mobileAuth: mode }, "");
-  renderMobileAuth();
-}
-$("mobileLogin").onclick = () => openMobileAuth("login");
-$("mobileSignup").onclick = () => openMobileAuth("signup");
-$("authBack").onclick = () => history.back();
-window.addEventListener("popstate", () => {
-  if (!currentUser) renderMobileAuth();
-});
 window.setAuthMode = (mode) => {
-  if (history.state?.mobileAuth && history.state.mobileAuth !== mode) {
-    history.replaceState({ ...history.state, mobileAuth: mode }, "");
-  }
   signup = mode === "signup";
   for (const [name, active] of [
     ["loginTab", !signup],
@@ -736,12 +722,7 @@ function openSession(user) {
   $("storageBanner").classList.add("hidden");
   $("helpBox").classList.add("hidden");
   showEmail(false);
-  if (user && history.state?.mobileAuth) {
-    const { mobileAuth, ...state } = history.state;
-    history.replaceState(state, "");
-  }
-  setAuthMode(history.state?.mobileAuth || "login");
-  renderMobileAuth();
+  setAuthMode("login");
   startAssistant(user, session.signal);
   resetLedger();
   showCustomers();
